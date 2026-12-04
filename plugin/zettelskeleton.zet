@@ -9,7 +9,7 @@ institude:
 n_type: 
 keywords:
 bibliography: notes.bib
-citation-style: csl/advanced-robotics.csl
+citation-style: ieee-with-url.csl
 toc-title: "İçindekiler"
 tableTitle: "Tablo"
 lotTitle: "Tablolar"

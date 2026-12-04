@@ -16,6 +16,7 @@
 :Lastnotes	vim-notebox.txt	/*:Lastnotes*
 :Leadersdelete	vim-notebox.txt	/*:Leadersdelete*
 :Leadersfetch	vim-notebox.txt	/*:Leadersfetch*
+:LfToggle	vim-notebox.txt	/*:LfToggle*
 :MakePermNote	vim-notebox.txt	/*:MakePermNote*
 :MarkdownCombine	vim-notebox.txt	/*:MarkdownCombine*
 :Modifydate	vim-notebox.txt	/*:Modifydate*
@@ -26,6 +27,7 @@
 :Openbox	vim-notebox.txt	/*:Openbox*
 :Openlastnote	vim-notebox.txt	/*:Openlastnote*
 :Orphans	vim-notebox.txt	/*:Orphans*
+:Orphansd	vim-notebox.txt	/*:Orphansd*
 :Otherbndelete	vim-notebox.txt	/*:Otherbndelete*
 :Otherbnfetch	vim-notebox.txt	/*:Otherbnfetch*
 :QfToggle	vim-notebox.txt	/*:QfToggle*

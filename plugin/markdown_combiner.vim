@@ -7,8 +7,9 @@
 " 1. YARDIMCI FONKSİYONLAR
 " =============================================================================
 
+let s:plugindir = expand('<sfile>:p:h:h')
 if !exists("g:citation_style")
-	 g:citation_style = $"{plugindir}/plugin/ieee-with-url.csl"
+	 let g:citation_style = s:plugindir . '/plugin/ieee-with-url.csl'
 endif
 
 function! s:GenerateId()
@@ -732,7 +733,7 @@ function! s:MarkdownCombineHelp()
     echo "YAML Header Alanları:"
     echo "  - author: g:notes_author (varsayılan: Çağatay Çakır)"
     echo "  - bibliography: bibfiles/ID.bib (e seçeneğinde)"
-    echo "  - citation-style: style/ieee-with-url.csl"
+    echo "  - citation-style: " . g:citation_style
     echo ""
     echo "Özellikler:"
     echo "  - Çıktı: ID.md (ID = timestamp)"

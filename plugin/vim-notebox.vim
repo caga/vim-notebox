@@ -239,8 +239,11 @@ def ModifyDate()
 enddef
 
 def EditCitationStyle()
-	search("citation-style:")
-	execute $"normal 0f:d$A: {g:citation_style}"
+	var style = g:citation_style =~ '^\~' ? expand(g:citation_style) : g:citation_style
+	var lnum = search('^citation-style:', 'cw')
+	if lnum > 0
+		setline(lnum, 'citation-style: ' .. style)
+	endif
 enddef
 
 def EditBibFilePlace(bibfile: string ="bibfiles/notes.bib")
@@ -565,7 +568,41 @@ def CreateNoteLink(file: string): string
 	return link
 enddef
 
+def CurrentQfFile(): string
+	var info = getwininfo(win_getid())
+	var is_loc = !empty(info) && get(info[0], 'loclist', 0)
+	var items = is_loc ? getloclist(0) : getqflist()
+	var l = line('.')
+	if l < 1 || l > len(items)
+		return ''
+	endif
+	var item = items[l - 1]
+	var name = get(item, 'filename', '')
+	if name == '' && get(item, 'bufnr', 0) > 0 && bufexists(item.bufnr)
+		name = bufname(item.bufnr)
+	endif
+	if name == ''
+		name = get(item, 'module', '')
+	endif
+	return name
+enddef
+
 def YankNoteLink(file: string)
+	if file == '' && &buftype == 'quickfix'
+		var target = CurrentQfFile()
+		if target == ''
+			echom 'YankNoteLink: no note under cursor'
+			return
+		endif
+		if !filereadable(target)
+			echom 'YankNoteLink: cannot read ' .. target
+			return
+		endif
+		var link = $"[{GetNoteExplanation(target)}]({fnamemodify(target, ':t')})"
+		echom link
+		@@ = link
+		return
+	endif
 	var link = CreateNoteLink(file)
 	echom link
 	@@ = link
@@ -741,6 +778,40 @@ def WriteOrphanNotes()
 	silent! deletebufline(bufnr(), 1, '$')
 	silent noautocmd setline(1, lines)
 enddef
+
+def OrphansLoclist()
+	var orphans = OrphanNotes()
+	if empty(orphans)
+		echom 'Orphansd: no orphan notes'
+		return
+	endif
+
+	var dir = expand(g:notes_directory)
+	var items: list<dict<any>> = []
+	for name in orphans
+		var file = fnamemodify(dir .. '/' .. name, ':p')
+		add(items, {
+			filename: file,
+			text: GetNoteTitle(file),
+			lnum: 1,
+			col: 1,
+			module: name,
+		})
+	endfor
+
+	# Yeni onizleme penceresi (en sagda); mevcut not penceresi yerinde kalir.
+	execute 'botright vnew'
+	var preview_win = win_getid()
+	setwinvar(preview_win, 'orphansd_owner', 1)
+
+	# Konum listesi bu pencereye baglidir ve altinda acilir.
+	setloclist(0, [], 'r', {items: items, title: 'Orphans'})
+	lopen
+
+	# QfMove'un onizleme hedefi.
+	setwinvar(win_getid(), 'orphansd_preview', preview_win)
+enddef
+
 def g:Deneme()
 	echom "Merhaba"
 enddef
@@ -901,6 +972,7 @@ command -nargs=* Notesearch :call NoteSearch(<q-args>)
 command -nargs=* NoteSearchInbox :call NoteSearchInBox(<q-args>)
 command -nargs=0 Whichbox :call WhichBox()
 command -nargs=0 Orphans :call WriteOrphanNotes()
+command -nargs=0 Orphansd :call OrphansLoclist()
 command -nargs=1 Lastnotes :call LastNotes(<q-args>)
 command -nargs=0 Modifydate :call ModifyDate()
 

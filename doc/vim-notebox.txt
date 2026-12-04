@@ -194,7 +194,9 @@ Core ~
 
                                                              *g:citation_style*
   g:citation_style    Default: "<plugin>/plugin/ieee-with-url.csl"
-        CSL citation style path written into new notes.
+        CSL citation style path written into new notes.  If set by the user
+        (e.g. in vimrc), that value wins; otherwise the plugin-provided
+        ieee-with-url.csl is used.
 
 Fetchers ~
                                                                  *g:notes_autohub*
@@ -458,6 +460,18 @@ Interpreter and script paths ~
   The trade adapters import the `tmapp` package from |g:tradeapp_dir| instead
   of vendoring it; set that variable if the package lives elsewhere.
 
+  Trade Map is behind Cloudflare's bot check: the API answers HTTP 403 with a
+  "Just a moment..." page until a browser passes the challenge.
+  getUlkeTrapor.py and getIkiliRapor.py therefore reuse the `cf_clearance`
+  cookie and the User-Agent of the local Firefox profile
+  (`~/.mozilla/firefox/*/cookies.sqlite`).  When the scripts report the
+  Cloudflare check, open https://www.trademap.org/ once in Firefox and rerun
+  the command (the clearance expires after a while).  Set `TRADEMAP_COOKIES`
+  to a Netscape `cookies.txt` to supply cookies manually instead, and
+  `TRADEMAP_USER_AGENT` to override the detected Firefox User-Agent.  Cached
+  Trade Map JSON under tmapp's `outputs/json` is used before any network
+  request, so a 403 only affects fresh fetches.
+
   `g:country_python` / `g:country_script`   (getCountry.py)
   `g:dbn_python`     / `g:dbn_script`       (getDbn.py)
   `g:wb_python`      / `g:wb_script`        (getData.py)
@@ -524,6 +538,8 @@ Commands ~
                                                                 *:Notesearch*
 :Notesearch {kw;kw}    Search the box for keywords (semicolon-separated, all
                        must match) and list results in the quickfix list.
+                       In that quickfix window, <Leader>yn yanks a Markdown
+                       link to the note under the cursor.
 
                                                             *:NoteSearchInbox*
 :NoteSearchInbox {kw}  Like |:Notesearch| but asks for a box first.
@@ -535,6 +551,15 @@ Commands ~
 :Orphans               Open an unsaved `OrphanNotes.md` buffer listing notes
                        that nothing references.  Save it with `:w` to keep it.
 
+                                                                *:Orphansd*
+:Orphansd              Like |:Orphans| but opens a new vertical preview
+                       window at the far right and lists the orphan notes in
+                       a window-local location list under it.  The note you
+                       were editing stays untouched on the left.  j/k preview
+                       in the right window, <Leader>yn yanks a link, and <CR>
+                       opens the note in the preview window.  Toggle the list
+                       with |:LfToggle| (<Leader>lq).
+
                                                                 *:Lastnotes*
 :Lastnotes {n}         List the N most recent notes in the quickfix list.
 
@@ -543,7 +568,7 @@ Commands ~
 
 Mappings (default <Leader>) ~
   <Leader>nn    :Newnote
-  <Leader>yn    Yank a Markdown link to the current note
+  <Leader>yn    Yank a Markdown link to the current note (also in quickfix results)
   <Leader>ob    :Openbox
   <Leader>ln    :Openlastnote
   <Leader>sb    :Choosebox
@@ -772,14 +797,16 @@ Command-line messages ~
   "{country} Dış Ticaret Rakamları" (5 tables) and
   "{country} Dış Ticaret Rakamları -Şekilli" (same tables plus Mermaid
   partner charts).  The year is optional; when omitted, the newest year with
-  data for both imports and exports is used.
+  data for both imports and exports is used.  A 403 means Cloudflare's bot
+  check; see |vim-notebox-trouble|.
 
 :Tmdfetch {partner} [year]                                     *:Tmdfetch*
   <Leader>tmd
   Run getIkiliRapor.py: bilateral Türkiye–{partner} figures ("İkili Ticaret
   Rakamları" — Bilateral Trade Figures).  The note is attached to the partner.
   The year is optional; when omitted, the newest year with data for both
-  flows is used.
+  flows is used.  A 403 means Cloudflare's bot check; see
+  |vim-notebox-trouble|.
 
 :Tbupfetch {country}                                           *:Tbupfetch*
   <Leader>tb
@@ -1172,10 +1199,16 @@ Dokümanlar page (`plugin/vim-notebox-obnfiles.vim`)
                             kept.  No default mapping; map
                             `<Plug>CountryFilesDelete;` if you want one.
 
-Quickfix toggle (`plugin/qfToggle.vim`)
+Quickfix and location-list toggles (`plugin/qfToggle.vim`)
                                                                *:QfToggle*
 :QfToggle                   Toggle the quickfix window.
   Mapping: <Leader>q
+
+                                                               *:LfToggle*
+:LfToggle                   Toggle the current window's location list
+                            window.  In the |:Orphansd| preview window it
+                            reopens the orphan list under that window.
+  Mapping: <Leader>lq
 
 ==============================================================================
 12. PYTHON CLI REFERENCE                                         *vim-notebox-cli*
@@ -1337,6 +1370,16 @@ Fetchers fail with import errors ~
 "No Data" / no report generated ~
   The source has no data for that country/pair, or the country does not report
   to Trade Map.  Nothing is written; the old note is kept.
+
+Trade Map fetch fails with HTTP 403 / "Just a moment..." ~
+  Cloudflare's bot check rejected the request.  getUlkeTrapor.py and
+  getIkiliRapor.py reuse the `cf_clearance` cookie and User-Agent of the local
+  Firefox profile, so open https://www.trademap.org/ in Firefox once, pass the
+  check, and rerun the command.  The clearance expires after a while.  Set
+  `TRADEMAP_COOKIES` to an exported Netscape `cookies.txt` to supply cookies
+  manually (and `TRADEMAP_USER_AGENT` if they came from another browser).
+  Cached JSON under tmapp's `outputs/json` is used before any request, so only
+  fresh fetches are affected.
 
 A trade report shows "% Oran" as 0 ~
   The source's total for that direction is 0; the percentage is shown as 0
