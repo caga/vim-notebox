@@ -60,6 +60,7 @@ def g:CvGenerate()
 	endif
 
 	var box = fnamemodify(file, ':h')
+	notebox.ExportSkeleton(box)
 	var title = YamlField(file, 'title')
 	if title == ''
 		title = fnamemodify(file, ':t:r')

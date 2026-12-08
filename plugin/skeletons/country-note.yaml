@@ -1,0 +1,20 @@
+---
+id:
+author:
+title:
+date:
+modify:
+country:
+institude:
+n_type:
+keywords:
+bibliography: bibfiles/notes.bib
+citation-style: "{{plugin_dir}}/ieee-with-url.csl"
+toc-title: "İçindekiler"
+tableTitle: "Tablo"
+lotTitle: "Tablolar"
+lofTitle: "Şekiller"
+reference-section-title: "Kaynakça"
+figureTitle: "Şekil"
+colorlinks: true
+---

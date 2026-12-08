@@ -156,11 +156,16 @@ Core ~
 
                                                                      *g:pdfdir*
   g:pdfdir            Default: "pdfs"
-        Directory (relative to the box) for exported PDFs.
+        Directory for exported PDFs (|:Viewpdf|, |:Viewpresentation|,
+        |:Saveas|).  A relative value is resolved under the active note box,
+        so every box gets its own `pdfs` directory.  Set an absolute path to
+        share one directory across boxes.
 
                                                                      *g:docdir*
   g:docdir            Default: "docs"
-        Directory for exported DOCX files.
+        Directory for exported DOCX files (|:Viewdoc|, |:Saveas|).  A
+        relative value is resolved under the active note box, so every box
+        gets its own `docs` directory.  An absolute path is shared.
 
                                                             *g:htmlexport_dir*
   g:htmlexport_dir    Default: "htmlExports"
@@ -194,9 +199,79 @@ Core ~
 
                                                              *g:citation_style*
   g:citation_style    Default: "<plugin>/plugin/ieee-with-url.csl"
-        CSL citation style path written into new notes.  If set by the user
-        (e.g. in vimrc), that value wins; otherwise the plugin-provided
-        ieee-with-url.csl is used.
+        Fallback CSL citation style path.  The header skeleton wins when its
+        `citation-style:` value is non-empty; when the skeleton leaves the
+        field empty, this value (exported as `$NOTES_CITATION_STYLE`) is used
+        by |:Newnote| and by the Python generators.
+
+                                                     *g:notebox_box_skeletons*
+  g:notebox_box_skeletons   Default: {}
+        Dictionary mapping a note box to its YAML header skeleton.  Keys may
+        be full paths (with `~`) or bare box names; values are file names
+        under |g:notebox_skeleton_dir| or absolute paths.  Example:
+>
+  let g:notebox_box_skeletons = {
+    \ '~/countryNotes': 'country-note.yaml',
+    \ '~/notes': 'standard-note.yaml',
+    \ }
+<
+        Unlisted boxes use |g:notebox_default_skeleton|.
+
+                                                  *g:notebox_default_skeleton*
+  g:notebox_default_skeleton   Default: "standard-note.yaml"
+        Skeleton used for boxes not listed in |g:notebox_box_skeletons|.
+
+                                                     *g:notebox_skeleton_dir*
+  g:notebox_skeleton_dir   Default: "<plugin>/plugin/skeletons"
+        Directory containing the YAML header skeletons.
+
+                                                            *g:notelinks_map*
+  g:notelinks_map      Default: '<Leader>ll'
+        Normal-mode mapping for |:NoteLinks| in Markdown buffers.
+
+                                                      *g:notelinks_index_map*
+  g:notelinks_index_map   Default: '<Leader>li'
+        Normal-mode mapping for |:IndexLinks| in Markdown buffers.
+
+                                                   *g:notelinks_include_images*
+  g:notelinks_include_images   Default: 1
+        Include image links in |:NoteLinks| lists.
+
+                                                            *g:notelinks_fuzzy*
+  g:notelinks_fuzzy   Default: 1
+        Enable fuzzy subsequence filtering and score sorting in |:NoteLinks|
+        and |:IndexLinks|.  Printable characters build the query;
+        <Down>/<C-N> and <Up>/<C-P> move the selection; <PageDown>/<C-F>/
+        <C-D> and <PageUp>/<C-B> move a screen; the popup scrolls to keep
+        the selection visible and the mouse wheel scrolls over it; <CR>
+        opens the selected item; <BS>/<C-U> edit/clear the query; <Esc>
+        cancels.  When 0, the list uses the plain popup menu with j/k
+        navigation.
+
+                                                 *g:notelinks_include_external*
+  g:notelinks_include_external   Default: 0
+        Include external URLs in |:NoteLinks| lists.  When 1, selecting a URL
+        opens it with |g:notelinks_open_command|.
+
+                                                     *g:notelinks_system_open*
+  g:notelinks_system_open   Default: 1
+        Open non-text targets (images, PDFs, etc.) with an external opener
+        instead of loading them in Vim.
+
+                                                    *g:notelinks_open_command*
+  g:notelinks_open_command   Default: "xdg-open"
+        External opener used for URLs and non-text files.
+
+                                                      *g:notelinks_maxheight*
+  g:notelinks_maxheight   Default: 20
+        Maximum popup height for |:NoteLinks| and |:IndexLinks|.
+
+                                                  *g:notesearchpick_ignore_case*
+  g:notesearchpick_ignore_case   Default: 1
+        Case-insensitive matching for |:NoteSearchPick| and
+        |:NoteSearchPickInbox|.  Terms are trimmed around `;` before
+        searching.  |:Notesearch| remains unchanged and case-sensitive.
+        Set to 0 for case-sensitive picker searches.
 
 Fetchers ~
                                                                  *g:notes_autohub*
@@ -494,7 +569,16 @@ Environment variables ~
   `NOTES_TBUP_REPORT_MAX_AGE_DAYS`, `NOTES_TUBITAK_REPORT_MAX_AGE_DAYS`,
   `NOTES_KOSGEB_REPORT_MAX_AGE_DAYS`, `NOTES_TUYSGM_REPORT_MAX_AGE_DAYS`,
   `NOTES_OTHERBN_REPORT_MAX_AGE_DAYS`, `TBUP_PDF_DIR`, `GMAP_NOTES_DIR`,
-  `GMAP_MAPS_DIR`.
+  `GMAP_MAPS_DIR`, `NOTES_SKELETON`, `NOTES_SKELETON_DIR`,
+  `NOTES_SKELETON_DEFAULT`, `NOTES_CITATION_STYLE`.
+
+  `NOTES_SKELETON` is the absolute YAML header skeleton for the active box
+  (exported by the Vim wrappers).  `NOTES_SKELETON_DIR` overrides the
+  skeleton directory, `NOTES_SKELETON_DEFAULT` is the fallback file name, and
+  `NOTES_CITATION_STYLE` is used when the skeleton's `citation-style:` field
+  is empty.  Direct CLI runs can set `NOTES_SKELETON` explicitly; otherwise a
+  country call uses `country-note.yaml` and other calls use
+  `standard-note.yaml`.
 
   getData.py additionally reads `NOTES_WB_HTTP_RETRIES` (default 4, number
   of download attempts per request) and `NOTES_WB_CURL` (curl binary,
@@ -502,9 +586,9 @@ Environment variables ~
 
   `NOTES_HTTP_RETRIES` (default 4) is the attempt count for the scripts
   that use Python `requests` (getLeaders.py, getDbn.py, getMap.py,
-  getStmd.py, getTmd.py, getTbupPdf.py).  Connection resets, timeouts and
-  429/5xx answers are retried with a short pause; 404 and other 4xx answers
-  are reported at once.  Set it to 1 to disable retrying.
+  getUlkeTrapor.py, getIkiliRapor.py, getTbupPdf.py).  Connection resets,
+  timeouts and 429/5xx answers are retried with a short pause; 404 and other
+  4xx answers are reported at once.  Set it to 1 to disable retrying.
                                                        *NOTES_HTTP_RETRIES*
 
   getTuysgmNotes.py also uses `SOFFICE_BIN` (default `soffice`) for the
@@ -515,7 +599,8 @@ Environment variables ~
 
 Commands ~
                                                                    *:Newnote*
-:Newnote {title}       Create a new note `<epoch-id>.md` from the skeleton,
+:Newnote {title}       Create a new note `<epoch-id>.md` from the active
+                       box's YAML skeleton (|g:notebox_box_skeletons|),
                        set id/date/citation-style/bibfile and title.
 
                                                                   *:Writeback*
@@ -544,8 +629,70 @@ Commands ~
                                                             *:NoteSearchInbox*
 :NoteSearchInbox {kw}  Like |:Notesearch| but asks for a box first.
 
+                                                            *:NoteSearchPick*
+:NoteSearchPick {kw;kw}
+                       Like |:Notesearch|, but open the results in the fuzzy
+                       popup picker instead of the quickfix list.  The
+                       content search uses the same whole-file grep behavior
+                       as |:Notesearch|, so header and body matches are
+                       included.  Terms are trimmed around `;`, and matching
+                       is case-insensitive by default
+                       (|g:notesearchpick_ignore_case|).  Each result row
+                       shows the filename and one matching line number per
+                       semicolon term, joined with `-`; line numbers are
+                       sorted ascending and selecting opens the last of
+                       those lines.  The popup starts with an empty fuzzy
+                       query, so the original content search is not applied
+                       twice.  Typing filters by title, file name, and the
+                       matched lines.  Long result lists scroll with the
+                       selection; <PageDown>/<C-F> and <PageUp>/<C-B> move a
+                       screen, and the mouse wheel scrolls over the popup.
+
+                                                        *:NoteSearchPickInbox*
+:NoteSearchPickInbox {kw}
+                       Like |:NoteSearchPick| but asks for a box first.
+
+                                                       *:NoteSearchPickLast*
+:NoteSearchPickLast     Reopen the last |:NoteSearchPick| result set.  The
+                       previous fuzzy query is restored, so the popup shows
+                       the same fuzzy-filtered results and phrase.  Add `!`
+                       to rerun the content search in the original box and
+                       reset the fuzzy query: `:NoteSearchPickLast!`.
+
+                                                                *:NoteLinks*
+:NoteLinks [ref]       Open a popup list of links in the current note near
+                       the cursor.  Each row starts with the source line
+                       number of the link.  With fuzzy search
+                       (|g:notelinks_fuzzy|), printable characters filter
+                       the list, <Down>/<C-N> and <Up>/<C-P> move, and
+                       <PageDown>/<C-F> and <PageUp>/<C-B> move a screen
+                       (long lists scroll as the selection moves), <BS>
+                       edits and <C-U> clears the query, <CR> opens the
+                       selected note/file, and <Esc>/<C-C> cancels.  With a
+                       {ref}, list links from that note instead: an absolute
+                       path, a file name, or a numeric note id.  Add `!` to
+                       include links from the `#BackReferences:` section:
+                       `:NoteLinks!`, `:NoteLinks! 1676022600`.
+                       External URLs are excluded unless
+                       |g:notelinks_include_external| is set.  Images are
+                       included by default and marked `[image]`.
+
+                                                               *:IndexLinks*
+:IndexLinks            Open the same popup with the links of the box's
+                       `index.md`, even when the current buffer is another
+                       note.
+
                                                                  *:Whichbox*
 :Whichbox              Echo the active note box.
+
+                                                          *:NoteboxSkeleton*
+:NoteboxSkeleton       Echo the YAML header skeleton resolved for the
+                       active box (see |g:notebox_box_skeletons|).
+
+                                                     *:NoteboxReloadHeaders*
+:NoteboxReloadHeaders  Re-export `$NOTES_SKELETON` after changing
+                       |g:notebox_box_skeletons| or |g:citation_style| at
+                       runtime.
 
                                                                   *:Orphans*
 :Orphans               Open an unsaved `OrphanNotes.md` buffer listing notes
@@ -574,6 +721,11 @@ Mappings (default <Leader>) ~
   <Leader>sb    :Choosebox
   <Leader>s     Search the word under the cursor
   <Leader>ns    :Notesearch
+  <Leader>np    :NoteSearchPick (fuzzy popup)
+  <Leader>npb   :NoteSearchPickInbox
+  <Leader>npl   :NoteSearchPickLast (restore last fuzzy search)
+  <Leader>ll    :NoteLinks (popup list of links in the current note)
+  <Leader>li    :IndexLinks (popup list of index.md links)
   <Leader>wb    :Whichbox
   <Leader>bl    :Writeback
   <Leader>nsb   :NoteSearchInbox
@@ -615,6 +767,9 @@ Command-line messages ~
   newest year that has data for both imports and exports; an explicit year
   (e.g. `:Countryfetch Nepal 2024`) still overrides it.
   Runs async; shows a live log.  Accepts ISO3 or a Turkish name (e.g. `Nepal`).
+  The freshness checks (|g:country_report_check|) run in the same background
+  job before the generators, so Vim stays responsive even when a `--check`
+  has to query Trade Map for the newest year.
   The World Bank step writes one diagnostic line per indicator into the
   same log; see |:Wbfetch|.  The Vim command has no force option; run the
   script directly with `--force` to bypass the freshness gates.
@@ -1028,6 +1183,39 @@ YAML header ~
      ---
 <
 
+Header templates ~
+  The static part of every generated header comes from the YAML skeletons in
+  `plugin/skeletons/`: `standard-note.yaml` for general boxes and
+  `country-note.yaml` for country-oriented boxes.  The active box selects the
+  file through |g:notebox_box_skeletons|; boxes not listed use
+  |g:notebox_default_skeleton|.  Vim exports the resolved path as
+  `$NOTES_SKELETON`, so |:Newnote| and all Python generators use the same
+  file.
+
+  Values filled by the plugin:
+>
+     id, author, title, date, modify, country, institude, n_type,
+     keywords, bibliography
+<
+  Static values taken from the skeleton (edit them there):
+>
+     toc-title, tableTitle, lotTitle, lofTitle, reference-section-title,
+     figureTitle, colorlinks, citation-style
+<
+  `{{plugin_dir}}` expands to `<plugin>/plugin`.  When the skeleton omits a
+  non-empty dynamic field (for example `country:` in `standard-note.yaml`),
+  the renderer inserts it in canonical order.  Empty optional fields are
+  omitted unless the skeleton contains the key.  `citation-style` is taken
+  from the skeleton when non-empty; otherwise `$NOTES_CITATION_STYLE` (set
+  from |g:citation_style|) or the bundled CSL is used.
+
+  |:NoteboxSkeleton| prints the resolved skeleton for the current box.
+  |:NoteboxReloadHeaders| re-exports the environment after changing
+  |g:notebox_box_skeletons| at runtime.
+
+  |:MakePermNote| intentionally keeps the source note's header fields, and
+  `markdown_combiner.vim` uses its own combined-document header.
+
 n_type classification ~
   Script-generated notes carry an `obn` (Otomatik Bilgi Notları — Automatic
   Information Notes) prefix:
@@ -1094,6 +1282,17 @@ Buffer-local (Markdown) commands and mappings:
 
 :Saveas                 *:Saveas*       <Leader>sa
   Prompt for type (PDF/DOCX) and output name, convert, and open.
+
+Output paths ~
+  PDFs go to |g:pdfdir| and DOCX files to |g:docdir|.  Relative values are
+  resolved under the active box (`<box>/pdfs`, `<box>/docs`), so switching
+  boxes with |:Choosebox| automatically switches the export directories.
+  Absolute values are used as-is and are shared by all boxes.  The
+  directories are created when needed.
+
+  |:Saveas| accepts a bare filename (saved under the configured directory) or
+  an absolute/`~` path (used as-is).  A missing `.pdf`/`.docx` extension is
+  added automatically.
 
 Mermaid diagrams in profile notes ~
   Country-profile notes can contain ```mermaid fenced blocks (see
@@ -1214,8 +1413,9 @@ Quickfix and location-list toggles (`plugin/qfToggle.vim`)
 12. PYTHON CLI REFERENCE                                         *vim-notebox-cli*
 
 The wrapper commands run these scripts (see the wrapper for the exact
-interpreter).  The scripts are also directly executable and accept two common
-options of their own:
+interpreter).  Generated YAML headers come from the active box's skeleton
+(see |g:notebox_box_skeletons|), exported as `$NOTES_SKELETON`.  The scripts
+are also directly executable and accept two common options of their own:
 
   --box DIR / --notes-dir DIR   note box to read and write.  Precedence:
                                 `--box` > `$NOTES_DIR` > current directory.
@@ -1389,11 +1589,28 @@ Duplicate notes appear ~
   Usually a code/notes mismatch of `n_type` values.  Regenerate with the
   current scripts; deletion commands can remove stale duplicates.
 
+New notes have a wrong or missing YAML header ~
+  Check |:NoteboxSkeleton| for the active box and verify the configured file
+  exists.  Boxes not listed in |g:notebox_box_skeletons| use
+  |g:notebox_default_skeleton|.  If `citation-style` is empty in the skeleton,
+  |g:citation_style| is used.  Run |:NoteboxReloadHeaders| after changing the
+  mapping in `vimrc`.
+
 Back-links are stale ~
   Run |:Writeback| in the note, or |:Orphans| for the global list.
 
 :help vim-notebox does not work ~
   Run `:helptags <plugin>/doc` (see |vim-notebox-install|).
+
+Run the core tests ~
+  `notebox.py` (headers, bibfiles, back-links, hub/index upserts, deletion)
+  has a standard-library `unittest` suite.  It points `NOTES_DIR` and
+  `NOTES_BIB_DIR` at a temporary vault and needs no network:
+>
+  <plugin>/plugin/scripts/venv/bin/python3 -m unittest discover \
+      -s <plugin>/plugin/scripts/tests -v
+<
+  The suite never touches the real notes directory.
 
 ==============================================================================
 14. GLOSSARY                                                 *vim-notebox-glossary*

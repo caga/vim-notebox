@@ -16,6 +16,15 @@ if !exists('g:dbn_script')
 	g:dbn_script = dbndir .. '/getDbn.py'
 endif
 
+def SetEnv(box: string)
+	# Tek kutu kaynagi: NOTES_DIR. DBWN_NOTES_DIR artik kullanilmiyor.
+	$NOTES_DIR = box
+	notebox.ExportSkeleton(box)
+	$NOTES_BIB_DIR = box .. '/bibfiles'
+	$NOTES_AUTOHUB = get(g:, 'notes_autohub', 1) ? '1' : '0'
+enddef
+
+
 def g:DbnFetch(country: string)
 	var name = country
 	if name == ''
@@ -33,12 +42,13 @@ def g:DbnFetch(country: string)
 		box = expand('~/notes')
 	endif
 
-	$DBWN_NOTES_DIR = box
-	$NOTES_AUTOHUB = get(g:, 'notes_autohub', 1) ? '1' : '0'
+	SetEnv(box)
+	# --box acikca verilir: ortam degiskeni kirlense bile yanlis kutuya yazmaz.
 	var cmd = 'cd ' .. shellescape(box)
 		.. ' && ' .. shellescape(g:dbn_python)
 		.. ' ' .. shellescape(g:dbn_script)
 		.. ' ' .. shellescape(name)
+		.. ' --box ' .. shellescape(box)
 	notebox.Busy('getDbn.py', name)
 	var out = systemlist(cmd)
 	echom join(out, "\n")
@@ -71,8 +81,7 @@ def g:DbnDelete(country: string)
 	if box == ''
 		box = expand('~/notes')
 	endif
-	$DBWN_NOTES_DIR = box
-	$NOTES_AUTOHUB = get(g:, 'notes_autohub', 1) ? '1' : '0'
+	SetEnv(box)
 	if confirm(name .. ' için oluşturulan Dışişleri Bakanlığı web notları silinsin mi?(E/H)',
 		"&Evet\n&Hayır", 2) != 1
 		echom 'Silme iptal edildi'
@@ -82,6 +91,7 @@ def g:DbnDelete(country: string)
 		.. ' && ' .. shellescape(g:dbn_python)
 		.. ' ' .. shellescape(g:dbn_script)
 		.. ' ' .. shellescape(name) .. ' --delete'
+		.. ' --box ' .. shellescape(box)
 	var out = systemlist(cmd)
 	echom join(out, "\n")
 	checktime

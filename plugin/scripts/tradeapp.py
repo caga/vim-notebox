@@ -188,7 +188,7 @@ def is_fresh(days) -> bool:
 def body_has_year(path: str, year: int) -> bool:
     """Not govdesi istenen yil icin veri tasiyor mu?
 
-    tmapp tablolari ``Table: ... (2025)``, eski getStmd notlari ise
+    tmapp tablolari ``Table: ... (2025)``, eski ticaret notlari ise
     ``$(2025)`` bicimini kullanir; ``(2025)`` her ikisinde de bulunur.
     """
     try:

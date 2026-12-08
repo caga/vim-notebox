@@ -1,99 +1,150 @@
 vim9script noclear
 
-#var pdfdir = $"{g:notes_directory}/pdfs"
-#var pdfdir = $"{g:notes_directory}"
 var plugindir = expand('<sfile>:p:h:h')
-var pdfdir = $"{g:pdfdir}"
-var docdir = $"{g:docdir}"
-if exists("b:did_ftplugin")
+if exists("b:did_notebox_ftplugin")
 	finish
 endif
 
-b:did_ftplugin = 1
+b:did_notebox_ftplugin = 1
 
-# if !exists("g:pdf_directory")
-# 	 g:pdf_directory = "~/notespdf"
-# endif
-
-
-def CheckPdfDirectory(): string
-	var res = trim(system($"[ -d {pdfdir} ] && echo 'yes' || echo 'no'"))
-	return res
-enddef
-
-def CheckDocDirectory(): string
-	var res = trim(system($"[ -d {docdir} ] && echo 'yes' || echo 'no'"))
-	return res
-enddef
-
-def CreatePdfDirectory(): string
-	if CheckPdfDirectory() == "no"
-		system($"mkdir {g:notes_directory}/pdfs -p")
-		echo $"'pdfs' directory created: {g:notes_directory}/pdfs"
-	return $"pdf directory created: {g:notes_directory}/pdfs"
+# Mutlak, sadelestirilmis yol (sondaki / kirpulir).
+def AbsPath(path: string): string
+	var expanded = expand(path)
+	if expanded == ''
+		expanded = path
 	endif
-	return $"pdf directory is under {g:notes_directory}/pdfs"
+	var full = simplify(fnamemodify(expanded, ':p'))
+	if len(full) > 1 && full =~# '/$'
+		full = substitute(full, '/$', '', '')
+	endif
+	return full
 enddef
 
-def CreateDocDirectory(): string
-	if CheckDocDirectory() == "no"
-		system($"mkdir {g:notes_directory}/docs -p")
-		echo $"'docs' directory created: {g:notes_directory}/docs"
-	return $"docs directory created: {g:notes_directory}/docs"
+
+# Aktif not kutusu (g:notes_directory). Tanimsizsa Vim'in calisma dizini.
+def BoxDir(): string
+	var box = exists('g:notes_directory') ? g:notes_directory : ''
+	if trim(box) == ''
+		box = getcwd()
 	endif
-	return $"doc directory is under {g:notes_directory}/docs"
+	return AbsPath(box)
 enddef
+
+
+# g:pdfdir / g:docdir goreli ise aktif kutunun altinda cozulur; boylece her
+# kutunun kendi pdfs/docs dizini olur.  Mutlak yol verilirse aynen kullanilir.
+def ResolveDir(value: string): string
+	var raw = trim(value)
+	if raw == ''
+		raw = getcwd()
+	endif
+	if raw !~# '^/' && raw !~# '^\a:[\\/]' && raw !~# '^\~' && raw !~# '^\$'
+		raw = BoxDir() .. '/' .. raw
+	endif
+	return AbsPath(raw)
+enddef
+
+
+def PdfDir(): string
+	var value = get(g:, 'pdfdir', 'pdfs')
+	if trim(value) == ''
+		value = 'pdfs'
+	endif
+	return ResolveDir(value)
+enddef
+
+
+def DocDir(): string
+	var value = get(g:, 'docdir', 'docs')
+	if trim(value) == ''
+		value = 'docs'
+	endif
+	return ResolveDir(value)
+enddef
+
+
+def EnsureDir(path: string): string
+	if !isdirectory(path)
+		if mkdir(path, 'p') != 1
+			echom 'Dizin olusturulamadi: ' .. path
+		endif
+	endif
+	return path
+enddef
+
 
 def IsNewerFile(file1: string, file2: string): number
-	var res = trim(system($"[ {file1} -nt {file2} ] && echo 'yes' || echo 'no'"))
-	if res == "yes"
-		return 1 
+	var t1 = getftime(file1)
+	var t2 = getftime(file2)
+	if t1 < 0
+		return 2
 	endif
-	if res == "no"
-		return 0
+	if t2 < 0 || t1 > t2
+		return 1
 	endif
-	return 2
+	return 0
 enddef
 
 def Convert2Pdf(mdfile: string, pdffile: string): string
-
-	CreatePdfDirectory()
-
-	if IsNewerFile(mdfile, pdffile) == 1
-		var res = system($"pandoc -f markdown -t pdf {mdfile} -o {pdffile} --filter pandoc-plot --filter pandoc-crossref --lua-filter {plugindir}/plugin/scripts/mermaid-figures.lua --lua-filter $HOME/.bin/links-to-pdf.lua --table-caption-position=below --figure-caption-position=below --citeproc")
-		
+	var src = AbsPath(mdfile)
+	var out = AbsPath(pdffile)
+	EnsureDir(fnamemodify(out, ':h'))
+	if IsNewerFile(src, out) == 1
+		var cmd = 'pandoc -f markdown -t pdf ' .. shellescape(src)
+			.. ' -o ' .. shellescape(out)
+			.. ' --filter pandoc-plot --filter pandoc-crossref'
+			.. ' --lua-filter ' .. shellescape(plugindir .. '/plugin/scripts/mermaid-figures.lua')
+			.. ' --lua-filter ' .. shellescape(expand('$HOME/.bin/links-to-pdf.lua'))
+			.. ' --table-caption-position=below'
+			.. ' --figure-caption-position=below --citeproc'
+		var res = system(cmd)
 		echom "Doing the convertion"
 		echom res
 		return res
 	endif
-	#if filereadable(file2)
 	echom "Convertion is not needed"
 	return "Convertion is not needed"
 enddef
 
+
 def Convert2Presentation(mdfile: string, pdffile: string): string
-
-	CreatePdfDirectory()
-
-	if IsNewerFile(mdfile, pdffile) == 1
-		var res = system($"pandoc -f markdown -t beamer {mdfile} -V theme:Warsaw -o {pdffile} --template eisvogel --filter pandoc-plot --filter pandoc-crossref --lua-filter {plugindir}/plugin/scripts/mermaid-figures.lua --lua-filter $HOME/.bin/links-to-pdf.lua --table-caption-position=below --figure-caption-position=below --citeproc")
-		
+	var src = AbsPath(mdfile)
+	var out = AbsPath(pdffile)
+	EnsureDir(fnamemodify(out, ':h'))
+	if IsNewerFile(src, out) == 1
+		var cmd = 'pandoc -f markdown -t beamer ' .. shellescape(src)
+			.. ' -V theme:Warsaw -o ' .. shellescape(out)
+			.. ' --template eisvogel'
+			.. ' --filter pandoc-plot --filter pandoc-crossref'
+			.. ' --lua-filter ' .. shellescape(plugindir .. '/plugin/scripts/mermaid-figures.lua')
+			.. ' --lua-filter ' .. shellescape(expand('$HOME/.bin/links-to-pdf.lua'))
+			.. ' --table-caption-position=below'
+			.. ' --figure-caption-position=below --citeproc'
+		var res = system(cmd)
 		echom "Doing the convertion-Presentation"
 		echom res
 		return res
 	endif
-	#if filereadable(file2)
 	echom "Convertion is not needed"
 	return "Convertion is not needed"
 enddef
 
+
 def Convert2Doc(mdfile: string, docfile: string): string
-	CreateDocDirectory()
-	if IsNewerFile(mdfile, docfile) == 1
-#		var res = system($"pandoc -f markdown+implicit_figures -t docx {mdfile} -o {docfile} --filter mermaid-filter --filter $HOME/.bin/pandoc-crossref --citeproc --reference-doc={plugindir}/ftplugin/pandocOrjRef.docx")
-	#	var res = system($"pandoc -f markdown+implicit_figures+table_captions -t odt {mdfile} -o {docfile} --filter pandoc-plot --filter pandoc-crossref  --citeproc --reference-doc={plugindir}/ftplugin/referenceOdt.odt")
-		#var res = system($"pandoc -f markdown+implicit_figures+table_captions -t docx {mdfile} -o {docfile} --filter pandoc-plot --filter pandoc-crossref  --lua-filter {plugindir}/plugin/scripts/mermaid-figures.lua --lua-filter $HOME/.bin/links-to-pdf.lua --lua-filter $HOME/.bin/table-border.lua --table-caption-position=below --figure-caption-position=below --citeproc --reference-doc={plugindir}/ftplugin/custom-reference.docx")
-		var res = system($"pandoc -f markdown+implicit_figures+table_captions -t docx {mdfile} -o {docfile} --filter pandoc-plot --filter pandoc-crossref  --lua-filter {plugindir}/plugin/scripts/mermaid-figures.lua --lua-filter $HOME/.bin/links-to-pdf.lua --lua-filter $HOME/.bin/table-border.lua --table-caption-position=below --figure-caption-position=below --citeproc --reference-doc={plugindir}/ftplugin/yeni-reference.docx")
+	var src = AbsPath(mdfile)
+	var out = AbsPath(docfile)
+	EnsureDir(fnamemodify(out, ':h'))
+	if IsNewerFile(src, out) == 1
+		var cmd = 'pandoc -f markdown+implicit_figures+table_captions -t docx '
+			.. shellescape(src) .. ' -o ' .. shellescape(out)
+			.. ' --filter pandoc-plot --filter pandoc-crossref'
+			.. ' --lua-filter ' .. shellescape(plugindir .. '/plugin/scripts/mermaid-figures.lua')
+			.. ' --lua-filter ' .. shellescape(expand('$HOME/.bin/links-to-pdf.lua'))
+			.. ' --lua-filter ' .. shellescape(expand('$HOME/.bin/table-border.lua'))
+			.. ' --table-caption-position=below'
+			.. ' --figure-caption-position=below --citeproc'
+			.. ' --reference-doc=' .. shellescape(plugindir .. '/ftplugin/yeni-reference.docx')
+		var res = system(cmd)
 		echom "Doing the convertion"
 		echom res
 		return res
@@ -102,68 +153,81 @@ def Convert2Doc(mdfile: string, docfile: string): string
 	return "Convertion is not needed"
 enddef
 
-def ViewPdf(mdfile: string)
-	var trimmedFilename = fnamemodify(mdfile, ":t:r")
-	var pdfFilename = trimmedFilename .. ".pdf"
-	var pdfFullPath = $"{pdfdir}/{pdfFilename}"
-	var pdffile = pdfFullPath
-
-	Convert2Pdf(mdfile, pdffile)
-  	var res = system($"zathura {pdffile} & disown")
+def Launch(app: string, file: string)
+	var job = job_start([app, file], {stoponexit: ''})
+	if job_status(job) == 'fail'
+		echom 'Uygulama baslatilamadi: ' .. app .. ' (' .. file .. ')'
+	endif
 enddef
 
-def ViewPresentation(mdfile: string)
-	var trimmedFilename = fnamemodify(mdfile, ":t:r")
-	var pdfFilename = trimmedFilename .. ".pdf"
-	var pdfFullPath = $"{pdfdir}/{pdfFilename}"
-	var pdffile = pdfFullPath
 
+def ViewPdf(mdfile: string)
+	var pdffile = PdfDir() .. '/' .. fnamemodify(mdfile, ':t:r') .. '.pdf'
+	Convert2Pdf(mdfile, pdffile)
+	Launch('zathura', pdffile)
+enddef
+
+
+def ViewPresentation(mdfile: string)
+	var pdffile = PdfDir() .. '/' .. fnamemodify(mdfile, ':t:r') .. '.pdf'
 	Convert2Presentation(mdfile, pdffile)
-  	var res = system($"zathura {pdffile} & disown")
+	Launch('zathura', pdffile)
 enddef
 
 
 def ViewDoc(mdfile: string)
-	
-	var trimmedFilename = fnamemodify(mdfile, ":t:r")
-	var docFilename = trimmedFilename .. ".docx"
-#	var docFilename = trimmedFilename .. ".odt"
-	var docFullPath = $"{docdir}/{docFilename}"
-#	var docFullPathForOnlyOffice = $"{g:notes_directory}/{docFullPath}" 
-	var docfile = docFullPath
-#	var docfile = docFullPathForOnlyOffice
+	var docfile = DocDir() .. '/' .. fnamemodify(mdfile, ':t:r') .. '.docx'
 	Convert2Doc(mdfile, docfile)
- #	var res = system($"libreoffice {docfile} & disown")
- 	var res = system($"onlyOffice.AppImage \$PWD/{docfile} & disown")
+	Launch('onlyOffice.AppImage', docfile)
 enddef
+
+
+# Bare ad -> dir altinda; mutlak/~/$ ile baslayan yol oldugu gibi. Uzanti
+# verilmemisse ext eklenir.
+def OutputPath(name: string, dir: string, ext: string): string
+	var raw = trim(name)
+	if raw == ''
+		return ''
+	endif
+	if raw !~# '^/' && raw !~# '^\a:[\\/]' && raw !~# '^\~' && raw !~# '^\$'
+		raw = dir .. '/' .. raw
+	endif
+	var path = AbsPath(raw)
+	if fnamemodify(path, ':e') == ''
+		path = path .. ext
+	endif
+	return path
+enddef
+
 
 def SaveAsAndView(mdfile: string): string
 	var filetype = str2nr(input("Please select filetype, 1-pdf or 2-doc \n choicenumber?:"))
-	var OutputFileName = input($"please input the filename including full directory:")
-
-	if filetype == 1
-		
-		var pdfFullPath = $"{pdfdir}/{OutputFileName}"
-		var pdffile = pdfFullPath
-		Convert2Pdf(mdfile, pdffile)
-		echom $"Document is saved as {pdffile}"
-		var res = system($"zathura {pdffile} & disown")
-		return $"\nDocument is saved as {pdffile}"
-	endif
-
-	if filetype == 2
-		var docFullPath = $"{docdir}/{OutputFileName}"
-		var docfile = docFullPath
-		Convert2Doc(mdfile, docfile)
-		echom $"Document is saved as {docfile}"
-		var res = system($"onlyOffice.AppImage \$PWD/{docfile} & disown")
-		return $"\nDocument is saved as {docfile}"
-	endif
 	if filetype != 1 && filetype != 2
 		echom "\nNo Valid Choice is made"
 		return "No Valid Choice is made"
 	endif
-	return "Bye From SaveAndView"
+	var dir = filetype == 1 ? PdfDir() : DocDir()
+	var name = input($"Output filename (bare name -> {dir}; absolute path used as-is): ")
+	if filetype == 1
+		var pdffile = OutputPath(name, PdfDir(), '.pdf')
+		if pdffile == ''
+			echom "\nNo filename is given"
+			return "No filename is given"
+		endif
+		Convert2Pdf(mdfile, pdffile)
+		echom $"Document is saved as {pdffile}"
+		Launch('zathura', pdffile)
+		return $"\nDocument is saved as {pdffile}"
+	endif
+	var docfile = OutputPath(name, DocDir(), '.docx')
+	if docfile == ''
+		echom "\nNo filename is given"
+		return "No filename is given"
+	endif
+	Convert2Doc(mdfile, docfile)
+	echom $"Document is saved as {docfile}"
+	Launch('onlyOffice.AppImage', docfile)
+	return $"\nDocument is saved as {docfile}"
 enddef
 
 def AreYouSure(action: string): number
@@ -276,6 +340,18 @@ command -buffer -nargs=0 Viewpdf :call ViewPdf(expand("%"))
 command -buffer -nargs=0 Viewdoc :call ViewDoc(expand("%"))
 command -buffer -nargs=0 Saveas :call SaveAsAndView(expand("%"))
 command -buffer -nargs=0 Viewpresentation :call ViewPresentation(expand("%"))
+
+# Not bağlantıları: popup liste (quickfix değil)
+if !hasmapto('<Plug>NoteLinks;')
+	execute 'nnoremap <buffer> <unique> '
+		.. get(g:, 'notelinks_map', '<Leader>ll') .. ' <Plug>NoteLinks;'
+endif
+if !hasmapto('<Plug>IndexLinks;')
+	execute 'nnoremap <buffer> <unique> '
+		.. get(g:, 'notelinks_index_map', '<Leader>li') .. ' <Plug>IndexLinks;'
+endif
+nnoremap <buffer> <Plug>NoteLinks; :<C-U>NoteLinks<CR>
+nnoremap <buffer> <Plug>IndexLinks; :<C-U>IndexLinks<CR>
 
 if !hasmapto('<Plug>Viewpdf;')
 	map <buffer> <unique> <Leader>v <Plug>Viewpdf

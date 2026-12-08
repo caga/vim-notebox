@@ -49,6 +49,7 @@ enddef
 
 def SetEnv(box: string)
 	$NOTES_DIR = box
+	notebox.ExportSkeleton(box)
 	$NOTES_BIB_DIR = box .. '/bibfiles'
 enddef
 

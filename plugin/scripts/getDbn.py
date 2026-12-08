@@ -49,7 +49,7 @@ CACHE_FILE = os.path.join(CACHE_DIR, "regions.json")
 
 # ==== CIKTI KONUMU ====
 # Notlar ve indeks, aktif not kutusuna (g:notes_directory / calisma klasoru)
-# yazilir. DBWN_NOTES_DIR ortam degiskeni verilirse o kullanilir.
+# yazilir. NOTES_DIR ortam degiskeni (veya --box) verilirse o kullanilir.
 BIB_SUBDIR = "bibfiles"
 NOTES_DIR = nb.notes_dir()
 OUT_DIR = NOTES_DIR

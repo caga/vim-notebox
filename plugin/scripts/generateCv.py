@@ -551,26 +551,12 @@ def generate_one(source: str, box: str, image_override: str = "",
     if fm_lines is None:
         author = nb.clean(info.get("author", "")) or "generateCv"
         bib = nb.clean(info.get("bibliography", ""))
-        fm_lines = [
-            f"id: {new_id_value}",
-            f"author: {author}",
-            f"title: {_title_value(name)}",
-            f"date: {date}",
-            f"modify: {modify}" if modify else "modify:",
-            f"country: {nb.clean(info.get('country', ''))}",
-            "institude: ",
-            "n_type: obn cv",
-            f"cv_source: {sid}",
-            "keywords:",
-            f"bibliography: {bib}",
-            f"citation-style: {nb.CITATION_STYLE}",
-            'toc-title: "İçindekiler"',
-            'tableTitle: "Tablo"',
-            'lotTitle: "Tablolar"',
-            'reference-section-title: "Kaynakça"',
-            'figureTitle: "Şekil"',
-            "colorlinks: true",
-        ]
+        fm_lines = nb.build_header_lines(
+            new_id_value, _title_value(name),
+            nb.clean(info.get("country", "")), date, modify or None,
+            n_type="obn cv", bibfile=bib, author=author, institude="",
+            extra_fields=(("cv_source", sid),),
+        )
     else:
         fm_lines = set_field(fm_lines, "id", new_id_value)
         fm_lines = set_field(fm_lines, "title", _title_value(name))

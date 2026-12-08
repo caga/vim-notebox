@@ -1,5 +1,8 @@
 vim9script
 import '/home/osman/.vim/plugged/bibtexcite.vim/autoload/bibtexcite.vim'
+import autoload 'notebox.vim'
+import autoload 'noteboxlinks.vim'
+import autoload 'noteboxsearch.vim'
 
 var plugindir = expand('<sfile>:p:h:h')
 
@@ -31,22 +34,69 @@ if !exists("g:bibfile")
 	 g:bibfile = $"{plugindir}/plugin/notes.bib"
 endif
 
+# Kutuya gore YAML baslik skeleton'i. Anahtarlar g:boxes ile ayni bicimde
+# (~/countryNotes veya yalnizca countryNotes) olabilir.  Listede olmayan
+# kutular g:notebox_default_skeleton kullanir.
+if !exists("g:notebox_box_skeletons")
+	g:notebox_box_skeletons = {}
+endif
+if !exists("g:notebox_default_skeleton")
+	g:notebox_default_skeleton = "standard-note.yaml"
+endif
+if !exists("g:notebox_skeleton_dir")
+	g:notebox_skeleton_dir = $"{plugindir}/plugin/skeletons"
+endif
+# Python betikleri icin varsayilanlar; kutuya ozel yol ExportSkeleton() ile
+# her komutta $NOTES_SKELETON degiskenine yazilir.
+$NOTES_SKELETON_DIR = g:notebox_skeleton_dir
+$NOTES_SKELETON_DEFAULT = g:notebox_default_skeleton
+$NOTES_CITATION_STYLE = expand(g:citation_style)
+notebox.ExportSkeleton(expand(g:notes_directory))
+
+# Not bağlantı listesi (popup, quickfix değil)
+if !exists("g:notelinks_map")
+	g:notelinks_map = '<Leader>ll'
+endif
+if !exists("g:notelinks_index_map")
+	g:notelinks_index_map = '<Leader>li'
+endif
+if !exists("g:notelinks_include_external")
+	g:notelinks_include_external = 0
+endif
+if !exists("g:notelinks_fuzzy")
+	g:notelinks_fuzzy = 1
+endif
+if !exists("g:notesearchpick_ignore_case")
+	g:notesearchpick_ignore_case = 1
+endif
+if !exists("g:notelinks_include_images")
+	g:notelinks_include_images = 1
+endif
+if !exists("g:notelinks_system_open")
+	g:notelinks_system_open = 1
+endif
+if !exists("g:notelinks_open_command")
+	g:notelinks_open_command = 'xdg-open'
+endif
+if !exists("g:notelinks_maxheight")
+	g:notelinks_maxheight = 20
+endif
+
 #if !exists("g:bibfile")
 #	 g:bibfile = $"{plugindir}/plugin/notes.bib"
 #endif
 
+# Goreli pdfdir/docdir aktif kutunun altinda cozulur (her kutuya ayri pdfs/docs).
 if !exists("g:pdfdir")
-	#g:pdfdir = $"{g:notes_directory}/pdfs"
 	g:pdfdir = "pdfs"
 endif
 #execute $"cd {g:notes_directory}"
 
 if !exists("g:docdir")
-	#g:docdir = $"{g:notes_directory}/docs"
 	g:docdir = "docs"
 endif
 
-# Rapor tazelik kontrolu (getStmd / getTmd)
+# Rapor tazelik kontrolu (getUlkeTrapor / getIkiliRapor)
 if !exists("g:country_report_check")
 	g:country_report_check = 1
 endif
@@ -175,16 +225,15 @@ def ChooseBox(): string
 	if box == ""
 		var cbox = g:boxes[0]
 		g:notes_directory = cbox
-#		g:pdfdir = cbox #becareful with that line - you may want to delete it in the future
+		notebox.ExportSkeleton(expand(cbox))
 		echo "\n" .. "Current Note Box: " .. g:notes_directory
 		return cbox
 	endif
 	var cbox = g:boxes[str2nr(box) - 1]
 	g:notes_directory = cbox
-	#g:pdfdir = $"{g:notes_directory}/pdfs"
-	#g:docdir = $"{g:notes_directory}/docs"
-	g:pdfdir = "pdfs"
-	g:docdir = "docs"
+	notebox.ExportSkeleton(expand(cbox))
+	# g:pdfdir/g:docdir goreli degerleri her kutuda yeniden cozulur; burada
+	# sifirlanmaz (mutlak ayarlar da korunur).
 	g:bibfiles_directory = "bibfiles"
 	execute $"cd {g:notes_directory}"
 	echo "\n" .. "Current Note Box and pwd: " .. g:notes_directory
@@ -198,10 +247,12 @@ def ChooseBoxSilent(): string
 	if box == ""
 		var cbox = g:boxes[0]
 		g:notes_directory = cbox
+		notebox.ExportSkeleton(expand(cbox))
 		return cbox
 	endif
 	var cbox = g:boxes[str2nr(box) - 1]
 	g:notes_directory = cbox
+	notebox.ExportSkeleton(expand(cbox))
 	return cbox
 enddef
 
@@ -211,51 +262,76 @@ def WhichBox(): string
 enddef
 
 
+def ShowSkeleton()
+	echo notebox.SkeletonFor(expand(g:notes_directory))
+enddef
+
+
+def ReloadSkeleton()
+	var path = notebox.ExportSkeleton(expand(g:notes_directory))
+	echom 'YAML skeleton: ' .. path
+enddef
+
+
+def NoteLinksCommand(ref: string, bang: bool)
+	noteboxlinks.Open(ref, bang)
+enddef
+
+
+def IndexLinksCommand()
+	noteboxlinks.OpenIndex()
+enddef
+
+
 def EditNoteId(id: number)
-	search("id")
-	execute $"normal 0f:d$A: {id}"
+	notebox.SetYamlField('id', string(id))
 enddef
 
 def EditAuthor(auth: string)
-	search("author")
-	execute $"normal 0f:d$A: {auth}"
+	notebox.SetYamlField('author', auth)
+enddef
+
+def YamlQuote(s: string): string
+	# Gerektiginde tirnaklar: YAML'de ': ', ' #', sondaki ':' ve ozel
+	# baslangic karakterleri duz skaleri bozar.
+	var need = s != trim(s)
+		|| s =~ '^[-?:,\[\]{}#&*!|>''"%@`]'
+		|| s =~ ': \| #'
+		|| s =~ ':$'
+		|| s =~ '"'
+		|| s =~ '\\'
+	if !need
+		return s
+	endif
+	var safe = substitute(s, '\\', '\\\\', 'g')
+	safe = substitute(safe, '"', '\\"', 'g')
+	return '"' .. safe .. '"'
 enddef
 
 def EditTitle(exp: string)
-	search('^title:')
-	execute $"normal 0f:d$A: {exp} "
+	notebox.SetYamlField('title', YamlQuote(exp))
 enddef
 
 def EditDate(dat: string)
-	search("date:")
-	execute $"normal 0f:d$A: {dat}"
-
+	notebox.SetYamlField('date', dat)
 enddef
 
 def ModifyDate()
-	var date = strftime("%d/%m/%y")
-	search("modify:")
-	execute $"normal 0f:d$A: {date}"
+	notebox.SetYamlField('modify', strftime("%d/%m/%y"))
 enddef
 
 def EditCitationStyle()
 	var style = g:citation_style =~ '^\~' ? expand(g:citation_style) : g:citation_style
-	var lnum = search('^citation-style:', 'cw')
-	if lnum > 0
-		setline(lnum, 'citation-style: ' .. style)
-	endif
+	notebox.SetYamlField('citation-style', style)
 enddef
 
 def EditBibFilePlace(bibfile: string ="bibfiles/notes.bib")
-	search("bibliography:")
-	execute $"normal 0f:d$A: {bibfile}"
+	notebox.SetYamlField('bibliography', bibfile)
 enddef
 
 # Bu EditBibFilePlace2 bibtexcite ile aynı bibfile kullanmak için yazıldı:
 def EditBibFilePlace2()
-	var bibfile2 = bibtexcite#get_bibfile()
-	search("bibliography:")
-	execute $"normal 0f:d$A: {bibfile2}"
+	notebox.SetYamlField('bibliography', bibtexcite#get_bibfile())
 enddef
 
 #def EditBibFilePlace3(id)
@@ -265,37 +341,45 @@ enddef
 	#execute $"normal 0f:d$A: {bibfile2}"
 #enddef
 
-def CapitalizeAndUnite(phrase: string = ""): string
-	var prefix = phrase
-	var dummy = split(prefix)
-	var capitalAndUnite = ""
-	for word in dummy
-		capitalAndUnite = capitalAndUnite .. toupper(word[0]) .. word[1 : ]
-	endfor
-	return capitalAndUnite
-enddef
-
-def NewNote(phrase: string = "" )
+def NewNote(phrase: string = "")
 
 	var id = localtime()
-	var filename = CapitalizeAndUnite(phrase)
 #	var note = $"{g:notes_directory}/{filename .. "_Id" .. id}.md"
 	var note = $"{id}" .. ".md"
 	var date = strftime("%d/%m/%y")
-	var bibfile = $"{id}" .. ".bib"
+	var box = expand(g:notes_directory)
+	var skeleton = notebox.SkeletonFor(box)
+	var fallback = false
+	if !filereadable(skeleton)
+		# Eski davranis: zettelskeleton.zet varsa onu kullan.
+		skeleton = plugindir .. '/plugin/zettelskeleton.zet'
+		fallback = true
+	endif
+	if !filereadable(skeleton)
+		echom 'NewNote: YAML baslik skeleton bulunamadi: ' .. skeleton
+		return
+	endif
 	exe $"new {note}"
-	exe $":0r {plugindir}/plugin/zettelskeleton.zet"
-	EditNoteId(id)
-	EditAuthor(g:notes_author)
-	EditDate(date)
-	EditCitationStyle()
-	EditBibFilePlace()
-	EditTitle(phrase)
+	var lines = notebox.RenderSkeleton(skeleton, {
+		id: string(id),
+		date: date,
+		author: g:notes_author,
+		title: YamlQuote(phrase),
+	})
+	setline(1, lines)
+	if fallback || notebox.YamlValue('citation-style') == ''
+		EditCitationStyle()
+	endif
+	if fallback || notebox.YamlValue('bibliography') == ''
+		EditBibFilePlace()
+	endif
+	if search('^#BackReferences:', 'nw') == 0
+		append(line('$'), ['', '#BackReferences:'])
+	endif
 enddef
 
 def CheckFileExist(file: string): string
-	var res = trim(system($"[ -f {file} ] && echo 'yes' || echo 'no'"))
-	return res
+	return empty(getftype(file)) ? 'no' : 'yes'
 enddef
 
 def CreateBibFileForNote(file: string): string
@@ -307,15 +391,18 @@ def CreateBibFileForNote(file: string): string
 		echom "Specific Note-Bibfile already exists, quiting"
 	endif
 	if existence == 'no'
-		var res = system($"touch {bibfileFullPath}")
-		if res == ''
-			echom $"Specific Note-Bibfile created as: {bibfileFullPath}"
-		endif
-		if res != ''
+		var bibdir = fnamemodify(bibfileFullPath, ':h')
+		if !isdirectory(bibdir)
 			echom $"Bibfile is not created. maybe there is no bibfiles directory under {g:notes_directory}"
-			bibfileFullPath = 'error'
+			return 'error'
 		endif
-		echom res
+		try
+			writefile([], bibfileFullPath)
+			echom $"Specific Note-Bibfile created as: {bibfileFullPath}"
+		catch
+			echom $"Bibfile is not created: {v:exception}"
+			return 'error'
+		endtry
 	endif
 	return bibfileFullPath
 enddef
@@ -372,27 +459,50 @@ enddef
 #		execute $"edit {file}"
 #enddef
 
-def LastNote(): string 
-	var cmd = $"ls {g:notes_directory}/*.md -lt | head -n 1 | tail -n 1 | rev | cut -d' ' -f1 | rev"
-	var lnote = system(cmd)
-	var checkvar = join(split(lnote)[0 : 2])
-	if checkvar == "ls: cannot access"
-		throw $"No Readabe File for Last Note {lnote}"
+def NoteFiles(): list<string>
+	var dir = expand(g:notes_directory)
+	return filter(glob(dir .. '/*.md', true, true), (_, p) => filereadable(p))
+enddef
+
+def LastNote(): string
+	var files = NoteFiles()
+	if empty(files)
+		throw $"No Readable File for Last Note in {g:notes_directory}"
 	endif
-	return lnote
+	var best = files[0]
+	for f in files[1 :]
+		if getftime(f) > getftime(best)
+			best = f
+		endif
+	endfor
+	return best
 enddef
 
 def LastNotes(snlf: string)
 	var nlf = str2nr(snlf)
-	var cmd = $"ls *.md -t|head -n {nlf}"
-	var lnotes = systemlist(cmd)
-	cgetexpr lnotes
+	var files = NoteFiles()
+	if nlf <= 0
+		echom 'Lastnotes: pozitif bir sayı gerekli'
+		return
+	endif
+	sort(files, (a, b) => getftime(b) - getftime(a))
+	var show = files[: min([nlf, len(files)]) - 1]
+	var qf_list: list<dict<any>> = []
+	for file in show
+		add(qf_list, {
+			filename: file,
+			text: GetNoteTitle(file),
+			lnum: 1,
+			col: 1,
+		})
+	endfor
+	setqflist([], 'r', {title: 'Last notes', items: qf_list})
 	copen
 enddef
 
 def OpenLastNote()
 	var file = LastNote()
-	execute $"edit {file}"
+	execute 'edit ' .. fnameescape(file)
 enddef
 
 # def GetCurrentNoteId(): number
@@ -490,9 +600,23 @@ enddef
 # enddef
 
 # Simple function to get YAML field from a file
+# Goreli ad, once calisma dizininde, sonra not kutusunda aranir; boylece
+# yardimci islevler cwd'ye bagimli olmaz.
+def ResolveNotePath(file: string): string
+	if file == '' || file =~ '^/' || filereadable(file)
+		return file
+	endif
+	var cand = expand(g:notes_directory) .. '/' .. file
+	return filereadable(cand) ? cand : file
+enddef
+
 def GetYamlField(file: string, field: string): string
+    var path = ResolveNotePath(file)
+    if !filereadable(path)
+        return ''
+    endif
     # Read the file
-    var lines = readfile(file)
+    var lines = readfile(path)
     
     # Check if it has a YAML header
     if len(lines) == 0 || lines[0] !~ '^---$'
@@ -621,7 +745,8 @@ enddef
 
 #First Line Number Function
 def FLN(st: string, file: string): number
-	var raw_number = systemlist($"grep -n '{st}' {file}|cut -d':' -f1")
+	var raw_number = systemlist('grep -nF -- ' .. shellescape(st)
+		.. ' ' .. shellescape(file) .. ' | cut -d: -f1')
 	var first_number = -2
 	try
 	first_number = str2nr(raw_number[0])
@@ -635,7 +760,8 @@ enddef
 
 # Last Line Number Function
 def LLN(st: string, file: string): number
-	var raw_number = systemlist($"grep -n '{st}' {file}|cut -d':' -f1")
+	var raw_number = systemlist('grep -nF -- ' .. shellescape(st)
+		.. ' ' .. shellescape(file) .. ' | cut -d: -f1')
 	var last_number = -2
 	try
 	last_number = str2nr(raw_number[-1])
@@ -650,8 +776,9 @@ def BackReferences(id: number, thefile: string): list<string>
 	var brl: number 
 	var rfl: number 
 	var referees: list<string>
-	#var files = split(system($"grep -lid skip {id} {g:notes_directory}/*"))
-	var files = split(system($"grep -lid skip {thefile} {g:notes_directory}/*"))
+	# -d skip: alt dizinlere girme; --: dosya adi '-' ile baslasa bile desen.
+	var files = systemlist('grep -lF -i -d skip -- ' .. shellescape(thefile)
+		.. ' ' .. shellescape(expand(g:notes_directory)) .. '/*')
 	# backreferences altındaki isimleri de dahil etmesin diye bu FLN ve
 	# LLN fonksyonlarını kullanıp çile çekiyoruz.
 	var filename: string # bu da yeni
@@ -812,13 +939,10 @@ def OrphansLoclist()
 	setwinvar(win_getid(), 'orphansd_preview', preview_win)
 enddef
 
-def g:Deneme()
-	echom "Merhaba"
-enddef
-	
 def WriteBackReferences()
 	var file = expand("%:t")
-	var id = GetNoteId(file)
+	# Tam yol: yaml okuma calisma dizininden bagimsiz olsun.
+	var id = GetNoteId(expand("%:p"))
 	var backrefs = BackReferences(id, file)
 	cursor(line('$'), 100)
 	var backrefHeaderLine = search('#BackReferences', 'b')
@@ -847,68 +971,75 @@ def GetNoteTitle(file: string): string
     return title
 enddef
 
-def SingleTermSearch(keyword: string): list<string>
-    var results = systemlist($"grep -l '{keyword}' {g:notes_directory}/*.md")
-    if empty(results)
-        echom $"SingleTermSearch: keyword: '{keyword}' returns no result"
-        return []
-    endif
-    return results
+def NoteGlob(): string
+	# Dizin tırnak içinde, glob dışarıda: boşluklu yol da glob da çalışır.
+	return shellescape(expand(g:notes_directory)) .. '/*.md'
 enddef
 
-def SingleTermSearchForFiles(keyword: string, files: string): list<string>
-    if files == ""
-        return []
-    endif
-    var searchSentence = $"grep -l '{keyword}' {files}"
-    var results = systemlist(searchSentence)
-    return results
+def SingleTermSearch(keyword: string): list<string>
+	# -e: '-' ile başlayan desen seçenek sanılmasın.  Desen yine grep
+	# düzenli ifadesidir; shellescape yalnızca kabuk katmanını korur.
+	var results = systemlist('grep -l -e ' .. shellescape(keyword)
+		.. ' -- ' .. NoteGlob())
+	if empty(results)
+		echom $"SingleTermSearch: keyword: '{keyword}' returns no result"
+		return []
+	endif
+	return results
+enddef
+
+def SingleTermSearchForFiles(keyword: string, files: list<string>): list<string>
+	if empty(files)
+		return []
+	endif
+	var cmd = 'grep -l -e ' .. shellescape(keyword) .. ' --'
+	for file in files
+		cmd ..= ' ' .. shellescape(file)
+	endfor
+	return systemlist(cmd)
 enddef
 
 def NoteSearch(keywords: string)
-    set efm=%f
-    setqflist([])
-    var Keywords = split(keywords, '\;')
+	setqflist([])
+	var Keywords = split(keywords, '\;')
 
-    if len(Keywords) == 0
-        echom "No keyword is given"
-        return
-    endif
+	if len(Keywords) == 0
+		echom "No keyword is given"
+		return
+	endif
 
-    var result_files: list<string> = []
-    
-    if len(Keywords) == 1 
-        result_files = SingleTermSearch(Keywords[0])
-        if empty(result_files)
-            echom "NoteSearch: Exiting Search"
-            return
-        endif
-    else
-        var files = ""
-        var i = 0
-        for keyword in Keywords
-            if i == 0
-                var first_result = SingleTermSearch(keyword)
-                if empty(first_result)
-                    echom "NoteSearch: First Keyword Returns No Results. Exiting Search"
-                    return
-                endif
-                files = join(first_result, ' ')
-                i = i + 1
-                continue
-            endif
-            var next_result = SingleTermSearchForFiles(keyword, files)
-            if empty(next_result)
-                echom "NoteSearch: No results for keyword: " .. keyword
-                return
-            endif
-            files = join(next_result, ' ')
-            i = i + 1
-        endfor
-        if files != ""
-            result_files = split(files)
-        endif
-    endif
+	var result_files: list<string> = []
+
+	if len(Keywords) == 1
+		result_files = SingleTermSearch(Keywords[0])
+		if empty(result_files)
+			echom "NoteSearch: Exiting Search"
+			return
+		endif
+	else
+		var files: list<string> = []
+		var i = 0
+		for keyword in Keywords
+			if i == 0
+				var first_result = SingleTermSearch(keyword)
+				if empty(first_result)
+					echom "NoteSearch: First Keyword Returns No Results. Exiting Search"
+					return
+				endif
+				files = first_result
+				i = i + 1
+				continue
+			endif
+			var next_result = SingleTermSearchForFiles(keyword, files)
+			if empty(next_result)
+				echom "NoteSearch: No results for keyword: " .. keyword
+				return
+			endif
+			files = next_result
+			i = i + 1
+		endfor
+		result_files = files
+	endif
     
     if empty(result_files)
         echo "NoteSearch: There is no search result"
@@ -920,7 +1051,7 @@ def NoteSearch(keywords: string)
             var dict = {
                 filename: file,
                 text: title,
-                lnr: 1,
+                lnum: 1,
                 col: 1,
                 module: fnamemodify(file, ':t')
             }
@@ -931,11 +1062,30 @@ def NoteSearch(keywords: string)
     endif
 enddef
 
+def NoteSearchPick(keywords: string)
+	noteboxsearch.Pick(keywords)
+enddef
+
 def NoteSearchInBox(keywords: string)
 	var cbox = WhichBox()
 	ChooseBoxSilent()
 	NoteSearch(keywords)
 	g:notes_directory = cbox
+enddef
+
+def NoteSearchPickInBox(keywords: string)
+	var cbox = WhichBox()
+	ChooseBoxSilent()
+	try
+		noteboxsearch.Pick(keywords)
+	finally
+		g:notes_directory = cbox
+	endtry
+enddef
+
+
+def NoteSearchPickLastCommand(fresh: bool)
+	noteboxsearch.PickLast(fresh)
 enddef
 
 
@@ -970,7 +1120,14 @@ command -nargs=0 Openbox :call OpenNoteBox()
 command -nargs=0 Choosebox :call ChooseBox()
 command -nargs=* Notesearch :call NoteSearch(<q-args>)
 command -nargs=* NoteSearchInbox :call NoteSearchInBox(<q-args>)
+command -nargs=* NoteSearchPick :call NoteSearchPick(<q-args>)
+command -nargs=* NoteSearchPickInbox :call NoteSearchPickInBox(<q-args>)
+command -nargs=0 -bang NoteSearchPickLast :call NoteSearchPickLastCommand(<bang>0)
 command -nargs=0 Whichbox :call WhichBox()
+command -nargs=0 NoteboxSkeleton :call ShowSkeleton()
+command -nargs=0 NoteboxReloadHeaders :call ReloadSkeleton()
+command -nargs=? -bang NoteLinks :call NoteLinksCommand(<q-args>, <bang>0)
+command -nargs=0 IndexLinks :call IndexLinksCommand()
 command -nargs=0 Orphans :call WriteOrphanNotes()
 command -nargs=0 Orphansd :call OrphansLoclist()
 command -nargs=1 Lastnotes :call LastNotes(<q-args>)
@@ -1003,6 +1160,18 @@ endif
 
 if !hasmapto('<Plug>Notesearch;')
  	map <unique> <Leader>ns <Plug>Notesearch;
+endif
+
+if !hasmapto('<Plug>NoteSearchPick;')
+ 	map <unique> <Leader>np <Plug>NoteSearchPick;
+endif
+
+if !hasmapto('<Plug>NoteSearchPickInbox;')
+ 	map <unique> <Leader>npb <Plug>NoteSearchPickInbox;
+endif
+
+if !hasmapto('<Plug>NoteSearchPickLast;')
+ 	map <unique> <Leader>npl <Plug>NoteSearchPickLast;
 endif
 
 if !hasmapto('<Plug>Whichbox;')
@@ -1055,6 +1224,15 @@ noremap <SID>Searchword :call <SID>WordSearch(expand("<cword>"))<CR>
 
 noremap <unique> <script> <Plug>Notesearch; <SID>Notesearch
 noremap <SID>Notesearch :Notesearch 
+
+noremap <unique> <script> <Plug>NoteSearchPick; <SID>NoteSearchPick
+noremap <SID>NoteSearchPick :NoteSearchPick 
+
+noremap <unique> <script> <Plug>NoteSearchPickInbox; <SID>NoteSearchPickInbox
+noremap <SID>NoteSearchPickInbox :NoteSearchPickInbox 
+
+noremap <unique> <script> <Plug>NoteSearchPickLast; <SID>NoteSearchPickLast
+noremap <SID>NoteSearchPickLast :NoteSearchPickLast<CR>
 
 noremap <unique> <script> <Plug>Whichbox; <SID>Whichbox
 noremap <SID>Whichbox :call <SID>WhichBox()<CR>

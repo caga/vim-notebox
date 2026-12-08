@@ -20,3 +20,7 @@ then read it with:
 
     :help vim-notebox
 
+YAML headers for new notes and generated notes come from the templates in
+`plugin/skeletons/`.  Configure a different template per note box with
+`g:notebox_box_skeletons` (see `:help g:notebox_box_skeletons`).
+

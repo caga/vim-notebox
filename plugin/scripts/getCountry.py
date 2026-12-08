@@ -24,6 +24,8 @@ Secenekler:
     --delete-data  --delete ile birlikte ulkenin JSON onbellegini
                 (data/<iso3>/wbdata) de sil; varsayilan: koru
     --skip-*    ilgili ureticiyi atla (--skip-cv dahil)
+    --gate-report  (ic kullanim) uretmez; yalnizca tazelik kontrollerini
+                calistirip GATE satirlari yazar
 """
 
 import datetime as dt
@@ -73,6 +75,11 @@ SKIP_FLAGS = {"--skip-leaders": "getLeaders.py",
               "--skip-otherbn": "getOtherBns.py",
               "--skip-cv": "generateCv.py",
               "--skip-obnfiles": "getObnFiles.py"}
+
+# --gate-report sirasinda --check ile sorgulanan betikler (Vim'deki sirayla).
+GATE_SCRIPTS = ("getLeaders.py", "getUlkeTrapor.py", "getIkiliRapor.py",
+                "getTbupNotes.py", "getTubitakNotes.py", "getKosgebNotes.py",
+                "getTuysgmNotes.py", "getOtherBns.py")
 
 # --force verildiginde tazelik esigini yok sayan betikler. getDbn esik
 # kullanmaz; getData kendi not modify yasina gore artimli/tam calisir ve
@@ -137,6 +144,37 @@ def _summary(statuses, skipped=()):
     for script in skipped:
         lines.append(f"[ATLANDI] {script}")
     return hard, nodata, lines
+
+
+def _gate_report(iso3, trade_year, env):
+    """Tazelik kontrollerini calistirir; uretim yapmaz.
+
+    Her betik icin ``--check`` cagrilir ve ciktisi tek satira indirilir::
+
+        GATE<TAB>script<TAB>exists<TAB>fresh<TAB>age_text
+
+    Vim bu satirlari toplayip hangi adimlarin atlanacagina karar verir.
+    ``NOTES_GATE_DISABLED`` virgullu listesi kontrolu kapatilmis betikleri
+    gosterir; onlar icin satir yazilmaz.
+    """
+    disabled = {s for s in os.environ.get("NOTES_GATE_DISABLED", "").split(",")
+                if s}
+    rc = 0
+    for script in GATE_SCRIPTS:
+        if script in disabled:
+            continue
+        args = [iso3]
+        if script in TRADE_SCRIPTS and trade_year is not None:
+            args.append(str(trade_year))
+        args.append("--check")
+        out, code = _run(script, args, env)
+        if code not in (0, NO_DATA_CODE):
+            rc = 1
+        exists = _extract(out, "REPORT_EXISTS: ")
+        fresh = _extract(out, "REPORT_FRESH: ")
+        text = _extract(out, "REPORT_AGE_TEXT: ")
+        print(f"GATE\t{script}\t{exists}\t{fresh}\t{text}", flush=True)
+    return rc
 
 
 def _parse_trade_year(argv):
@@ -225,6 +263,9 @@ def run():
     env["GMAP_NOTES_DIR"] = notes
     env["GMAP_MAPS_DIR"] = os.path.join(notes, "data", "img", "maps")
     env.setdefault("TBUP_PDF_DIR", os.path.join(notes, "tbupPdfs"))
+
+    if "--gate-report" in flags:
+        return _gate_report(iso3, trade_year, env)
 
     statuses = []
     skipped = []

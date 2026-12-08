@@ -1,5 +1,7 @@
 vim9script
 
+const NB_PLUGIN_DIR = expand('<sfile>:p:h:h') .. '/plugin'
+
 # Command-line messages for the data fetchers.
 #
 # Every wrapper calls one of the exported helpers so the command line shows
@@ -17,8 +19,6 @@ const DEFAULT_DESC: dict<string> = {
 	'getDbn.py': 'Dışişleri Bakanlığı ülke notları',
 	'getData.py': 'Dünya Bankası göstergeleri',
 	'getLeaders.py': 'CIA World Leaders — liderler ve kabine',
-	'getStmd.py': 'dış ticaret rakamları',
-	'getTmd.py': 'ikili ticaret rakamları',
 	'getUlkeTrapor.py': 'dış ticaret rakamları (tablo + şekil)',
 	'getIkiliRapor.py': 'ikili ticaret rakamları',
 	'getTbupNotes.py': 'Ticaret Bakanlığı ülke profili',
@@ -149,4 +149,173 @@ export def WbCacheInfo(name: string, box: string): dict<any>
 		res.files = len(glob(res.dir .. '/**/*.json', true, true))
 	endif
 	return res
+enddef
+
+
+# ------------------------------------------------------------------ headers
+# Not basliklari plugin/skeletons/*.yaml dosyalarindan gelir.  Kutuya gore
+# skeleton secimi .vim/vimrc icindeki g:notebox_box_skeletons sozlugu ile
+# yapilir.  Secilen dosya Python betiklerine $NOTES_SKELETON ile aktarilir.
+
+export def SkeletonDir(): string
+	var dir = get(g:, 'notebox_skeleton_dir', '')
+	if dir == ''
+		dir = NB_PLUGIN_DIR .. '/skeletons'
+	endif
+	return simplify(expand(dir))
+enddef
+
+
+export def NormalizeBox(box: string): string
+	return simplify(fnamemodify(expand(box), ':p'))
+enddef
+
+
+export def ResolveSkeleton(value: string): string
+	if value == ''
+		return ''
+	endif
+	if value =~ '^/' || value =~ '^\~' || value =~ '/'
+		return simplify(expand(value))
+	endif
+	return simplify(SkeletonDir() .. '/' .. value)
+enddef
+
+
+export def SkeletonFor(box: string): string
+	var target = NormalizeBox(box)
+	var base = fnamemodify(substitute(target, '/\+$', '', ''), ':t')
+	var map = get(g:, 'notebox_box_skeletons', {})
+	# Once tam yol eslesmesi, sonra yalin kutu adi eslesmesi.
+	for [key, value] in items(map)
+		if key =~ '/' || key =~ '^\~'
+			if NormalizeBox(key) == target
+				return ResolveSkeleton(value)
+			endif
+		endif
+	endfor
+	for [key, value] in items(map)
+		if key !~ '/' && key !~ '^\~' && key == base
+			return ResolveSkeleton(value)
+		endif
+	endfor
+	return ResolveSkeleton(
+		get(g:, 'notebox_default_skeleton', 'standard-note.yaml'))
+enddef
+
+
+export def ExportSkeleton(box: string): string
+	var path = SkeletonFor(box)
+	$NOTES_SKELETON = path
+	$NOTES_SKELETON_DIR = SkeletonDir()
+	$NOTES_SKELETON_DEFAULT = get(g:, 'notebox_default_skeleton',
+		'standard-note.yaml')
+	$NOTES_CITATION_STYLE = expand(get(g:, 'citation_style',
+		NB_PLUGIN_DIR .. '/ieee-with-url.csl'))
+	return path
+enddef
+
+
+export def CurrentSkeleton(): string
+	return SkeletonFor(expand(get(g:, 'notes_directory', '~/notes')))
+enddef
+
+
+export def FrontMatterRange(lines: list<string>): list<number>
+	if len(lines) < 2 || lines[0] !~ '^---\s*$'
+		return []
+	endif
+	for i in range(1, len(lines) - 1)
+		if lines[i] =~ '^---\s*$'
+			return [1, i]
+		endif
+	endfor
+	return []
+enddef
+
+
+export def YamlValue(key: string): string
+	var lines = getline(1, '$')
+	var r = FrontMatterRange(lines)
+	if empty(r) || r[1] <= r[0]
+		return ''
+	endif
+	var pat = '^' .. key .. '\s*:\s*\(.*\)$'
+	for i in range(r[0], r[1] - 1)
+		var m = matchlist(lines[i], pat)
+		if !empty(m)
+			var v = trim(m[1])
+			v = substitute(v, '^"\(.*\)"$', '\1', '')
+			v = substitute(v, "^'\(.*\)'$", '\1', '')
+			return v
+		endif
+	endfor
+	return ''
+enddef
+
+
+export def SetYamlField(key: string, value: string)
+	var lines = getline(1, '$')
+	var r = FrontMatterRange(lines)
+	var text = value == '' ? key .. ':' : key .. ': ' .. value
+	if empty(r)
+		append(0, ['---', text, '---', ''])
+		return
+	endif
+	var pat = '^' .. key .. '\s*:'
+	if r[1] > r[0]
+		for i in range(r[0], r[1] - 1)
+			if lines[i] =~ pat
+				setline(i + 1, text)
+				return
+			endif
+		endfor
+	endif
+	# Kapanis --- satirindan hemen once ekle.
+	append(r[1], text)
+enddef
+
+
+export def RenderSkeleton(path: string, values: dict<string>): list<string>
+	var lines = readfile(path)
+	var out: list<string> = []
+	var seen: dict<bool> = {}
+	for line in lines
+		var expanded = substitute(line, '{{plugin_dir}}', NB_PLUGIN_DIR, 'g')
+		var m = matchlist(expanded,
+			'^\([A-Za-z0-9_][A-Za-z0-9_-]*\):\s*\(.*\)$')
+		if empty(m)
+			out->add(expanded)
+			continue
+		endif
+		var key = m[1]
+		if has_key(values, key)
+			out->add(values[key] == '' ? key .. ':' : key .. ': ' .. values[key])
+		else
+			out->add(expanded)
+		endif
+		seen[key] = true
+	endfor
+	# Skeleton'da bulunmayan degerleri kapanis --- satirindan once ekle.
+	var close = -1
+	if !empty(out)
+		for i in range(0, len(out) - 1)
+			if out[i] =~ '^---\s*$'
+				close = i
+			endif
+		endfor
+	endif
+	for [key, value] in items(values)
+		if has_key(seen, key)
+			continue
+		endif
+		var text = value == '' ? key .. ':' : key .. ': ' .. value
+		if close >= 0
+			insert(out, text, close)
+			close += 1
+		else
+			out->add(text)
+		endif
+	endfor
+	return out
 enddef

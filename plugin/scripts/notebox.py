@@ -3,11 +3,12 @@
 
 Standart not (flat <id>.md) uretimi, basliklar, bibfiles girdileri, ulke/rapor
 indeksleri ve ulke hub'larinin (n_type: hub {iso3}) linklenmesi burada toplanir.
-getDbn.py, getData.py, getStmd.py ve getTmd.py bu modulu kullanir.
+getDbn.py, getData.py, getUlkeTrapor.py ve getIkiliRapor.py bu modulu kullanir.
+YAML basliklari `noteheader.py` ve `plugin/skeletons/*.yaml` tarafindan uretilir.
 
 Ortam degiskenleri:
-    NOTES_DIR / DBWN_NOTES_DIR : not kutusu (yoksa calisma dizini)
-    NOTES_BIB_DIR / DBWN_BIB_DIR : bibfiles dizini (yoksa <notes>/bibfiles)
+    NOTES_DIR : not kutusu (yoksa calisma dizini)
+    NOTES_BIB_DIR : bibfiles dizini (yoksa <notes>/bibfiles)
 """
 
 import datetime as dt
@@ -19,6 +20,7 @@ import sys
 import time
 
 import cnlook as lu
+from noteheader import (render_header, yaml_title)
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 CITATION_STYLE = os.path.join(SCRIPT_DIR, "ieee-with-url.csl")
@@ -52,20 +54,12 @@ NAME_ALIASES = {
 
 
 def notes_dir():
-    for var in ("NOTES_DIR", "DBWN_NOTES_DIR"):
-        val = os.environ.get(var)
-        if val:
-            return val
-    return os.getcwd()
+    return os.environ.get("NOTES_DIR") or os.getcwd()
 
 
 def bib_dir(notes=None):
     notes = notes or notes_dir()
-    for var in ("NOTES_BIB_DIR", "DBWN_BIB_DIR"):
-        val = os.environ.get(var)
-        if val:
-            return val
-    return os.path.join(notes, "bibfiles")
+    return os.environ.get("NOTES_BIB_DIR") or os.path.join(notes, "bibfiles")
 
 
 # --------------------------------------------------------- WB veri onbellegi
@@ -293,12 +287,6 @@ def clean(s):
     return re.sub(r"\s+", " ", (s or "").replace("\xa0", " ")).strip()
 
 
-def yaml_title(title):
-    """Render a title as a safely quoted YAML scalar."""
-    safe = (title or "").replace("\\", "\\\\").replace('"', '\\"')
-    return f'"{safe}"'
-
-
 def slugify(s):
     s = clean(s).replace("İ", "i").replace("I", "ı").lower()
     for a, b in (("ı", "i"), ("ş", "s"), ("ğ", "g"), ("ü", "u"), ("ö", "o"),
@@ -472,6 +460,18 @@ def bib_entry(key, title, url, author, howpublished):
 BACKREF_RE = re.compile(r"^\s*#BackReferences\b")
 
 
+def _unquote_yaml(value):
+    """Tamamen tirnaklanmis tek satirlik YAML degerini cozer."""
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in ('"', "'"):
+        inner = value[1:-1]
+        if value[0] == '"':
+            inner = re.sub(r'\\(["\\])', r"\1", inner)
+        else:
+            inner = inner.replace("''", "'")
+        return inner
+    return value
+
+
 def parse_front_matter(path):
     info = {}
     try:
@@ -486,7 +486,7 @@ def parse_front_matter(path):
             break
         if ":" in line:
             key, value = line.split(":", 1)
-            info[key.strip()] = value.strip()
+            info[key.strip()] = _unquote_yaml(value.strip())
     return info
 
 
@@ -529,64 +529,32 @@ def write_note_file(path, content):
     writeMdReport(path, out + "\n")
 
 
-# Keep in sync with plugin/zettelskeleton.zet (manual notes via NewNote).
-HEADER_TAIL = (
-    'toc-title: "İçindekiler"',
-    'tableTitle: "Tablo"',
-    'lotTitle: "Tablolar"',
-    'reference-section-title: "Kaynakça"',
-    'figureTitle: "Şekil"',
-    'colorlinks: true',
-)
-
 _UNSET = object()
-
-
-def _yaml_kv(key, value, compact_empty=False):
-    """`key: value`, or bare `key:` when compact_empty and value is empty."""
-    if compact_empty and (value is None or value == ""):
-        return f"{key}:"
-    return f"{key}: {value}"
 
 
 def build_header(idno, title, country_field, date=None, modify=None,
                  n_type="note", keywords=None, bibfile=None, author=None,
                  *, date_fmt="%d/%m/%y", citation_style=None,
                  institude=_UNSET, extra_fields=None, lof_title=False,
-                 compact_empty=False):
-    date = date or dt.datetime.now().strftime(date_fmt)
-    author = script_name() if author is None else author
-
+                 compact_empty=False, skeleton=None):
+    """YAML basligini kutuya/kuruluma uygun skeleton'dan uretir."""
+    if author is None:
+        author = script_name()
     if institude is _UNSET:
-        inst_line = "institude: "        # legacy default: empty value
-    elif institude:
-        inst_line = f"institude: {institude}"
-    else:
-        inst_line = "institude:"         # deliberately empty
+        institude = ""
+    return render_header(
+        idno, title, country_field, date, modify,
+        n_type=n_type, keywords=keywords, bibfile=bibfile or "",
+        author=author, date_fmt=date_fmt, citation_style=citation_style,
+        institude=institude, extra_fields=extra_fields, lof_title=lof_title,
+        compact_empty=compact_empty, skeleton=skeleton,
+    )
 
-    lines = [
-        "---",
-        f"id: {idno}",
-        f"author: {author}",
-        f"title: {title}",
-        f"date: {date}",
-        f"modify: {modify or ''}",
-        _yaml_kv("country", country_field, compact_empty),
-        inst_line,
-        f"n_type: {n_type}",
-    ]
-    for key, value in (extra_fields or ()):
-        lines.append(f"{key}: {value}")
-    lines.append(_yaml_kv("keywords", keywords, compact_empty)
-                 if keywords else "keywords:")
-    lines.append(_yaml_kv("bibliography", bibfile or "", compact_empty))
-    lines.append(f"citation-style: {citation_style or CITATION_STYLE}")
-    lines.extend(HEADER_TAIL[:3])
-    if lof_title:
-        lines.append('lofTitle: "Şekiller"')
-    lines.extend(HEADER_TAIL[3:])
-    lines.append("---")
-    return "\n".join(lines) + "\n"
+
+def build_header_lines(*args, **kwargs):
+    """build_header() sonucunu outer --- satirlari olmadan dondurur."""
+    lines = build_header(*args, **kwargs).splitlines()
+    return lines[1:-1] if lines else []
 
 
 def write_note(path, idno, title, body, country_field, source_url,

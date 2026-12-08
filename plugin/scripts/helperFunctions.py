@@ -17,8 +17,8 @@ split_backrefs = nb.split_backrefs
 def FileHeader(title: str, author: str, country=' ', institude=' '):
     idno = nb.IdGenerator()
     return nb.build_header(idno, title, country, modify=None,
-                           n_type="tmtd", author=author) \
-        .replace("institude: \n", f"institude: {institude}\n")
+                           n_type="tmtd", author=author,
+                           institude=institude)
 
 
 def getArgument(country: str = 'TUR'):

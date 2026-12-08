@@ -68,6 +68,8 @@ import _cli
 
 _cli.init()
 
+import noteheader
+
 from bs4 import BeautifulSoup, NavigableString
 
 import cnlook as lu
@@ -94,7 +96,6 @@ INSTITUDE = "tuysgm"
 N_TYPE_NOTE = "obn tuysgm"            # section (content) notes
 N_TYPE_COUNTRY = "obn dizin tuysgm"   # per-country tuysgm index
 N_TYPE_GLOBAL = "hub obn genel"       # global OBN hub (obn-hub.md)
-CITATION_STYLE = "csl/ieee-with-url.csl"
 
 INDEX_FILE = "obn-hub.md"
 INDEX_TITLE = "Otomatik Bilgi Notları Dizini"
@@ -451,32 +452,12 @@ def _fallback_header(nid, title, country, date, modify, n_type,
                      bibfile="", extra=(), lof=False, compact_empty=False,
                      institude=None):
     """Header renderer for standalone installs without notebox.py."""
-    date = date or dt.datetime.now().strftime("%d/%m/%Y")
-    inst_line = f"institude: {institude}" if institude else "institude:"
-    lines = [
-        "---",
-        f"id: {nid}",
-        f"author: {AUTHOR}",
-        f"title: {yaml_title(title)}",
-        f"date: {date}",
-        f"modify: {modify or ''}",
-        "country:" if (compact_empty and not country) else f"country: {country}",
-        inst_line,
-        f"n_type: {n_type}",
-    ]
-    for key, value in extra:
-        lines.append(f"{key}: {value}")
-    lines.append("keywords:")
-    lines.append("bibliography:" if (compact_empty and not bibfile)
-                 else f"bibliography: {bibfile}")
-    lines.append(f"citation-style: {CITATION_STYLE}")
-    lines += ['toc-title: "İçindekiler"', 'tableTitle: "Tablo"',
-              'lotTitle: "Tablolar"']
-    if lof:
-        lines.append('lofTitle: "Şekiller"')
-    lines += ['reference-section-title: "Kaynakça"', 'figureTitle: "Şekil"',
-              "colorlinks: true", "---"]
-    return "\n".join(lines) + "\n"
+    return noteheader.render_header(
+        nid, yaml_title(title), country, date, modify,
+        n_type=n_type, bibfile=bibfile, author=AUTHOR,
+        date_fmt="%d/%m/%Y", institude=institude or "",
+        extra_fields=extra, lof_title=lof, compact_empty=compact_empty,
+    )
 
 
 def build_note_header(nid, title, country, bibfile="", tuysgm_key="", date=None,
@@ -485,7 +466,7 @@ def build_note_header(nid, title, country, bibfile="", tuysgm_key="", date=None,
         return nb.build_header(
             nid, yaml_title(title), country, date, modify,
             n_type=N_TYPE_NOTE, bibfile=bibfile, author=AUTHOR,
-            date_fmt="%d/%m/%Y", citation_style=CITATION_STYLE,
+            date_fmt="%d/%m/%Y",
             institude=INSTITUDE, extra_fields=(("tuysgm_key", tuysgm_key),),
         )
     return _fallback_header(nid, title, country, date, modify, N_TYPE_NOTE,
@@ -500,7 +481,7 @@ def build_country_header(nid, title, country, bibfile="", date=None,
         return nb.build_header(
             nid, yaml_title(title), country, date, modify,
             n_type=N_TYPE_COUNTRY, bibfile=bibfile, author=AUTHOR,
-            date_fmt="%d/%m/%Y", citation_style=CITATION_STYLE,
+            date_fmt="%d/%m/%Y",
             institude=INSTITUDE,
         )
     return _fallback_header(nid, title, country, date, modify, N_TYPE_COUNTRY,
@@ -512,7 +493,7 @@ def build_global_header(nid, title, date=None, modify=""):
         return nb.build_header(
             nid, yaml_title(title), "", date, modify,
             n_type=N_TYPE_GLOBAL, author=AUTHOR,
-            date_fmt="%d/%m/%Y", citation_style=CITATION_STYLE,
+            date_fmt="%d/%m/%Y",
             institude="", compact_empty=True,
         )
     return _fallback_header(nid, title, "", date, modify, N_TYPE_GLOBAL,

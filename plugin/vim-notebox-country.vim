@@ -31,6 +31,26 @@ var s_partial = ''
 var s_logbuf = -1
 var s_orig_win = 0
 var s_running = false
+# Tazelik kontrol fazi ile uretim fazi arasinda tasinan durum.
+var s_gates: dict<dict<string>> = {}
+var s_name = ''
+var s_year = ''
+var s_box = ''
+
+
+# [betik, g:<onek>_report_* ayarlari, --skip-* eki, varsayilan yas, yil alir]
+def GateSpecs(): list<list<any>>
+	return [
+		['getLeaders.py', 'leaders', 'leaders', 30, false],
+		['getUlkeTrapor.py', 'country', 'stmd', 7, true],
+		['getIkiliRapor.py', 'country', 'tmd', 7, true],
+		['getTbupNotes.py', 'tbup', 'tbup', 30, false],
+		['getTubitakNotes.py', 'tubitak', 'tubitak', 30, false],
+		['getKosgebNotes.py', 'kosgeb', 'kosgeb', 30, false],
+		['getTuysgmNotes.py', 'tuysgm', 'tuysgm', 30, false],
+		['getOtherBns.py', 'otherbn', 'otherbn', 30, false],
+	]
+enddef
 
 
 def LogLine(line: string)
@@ -50,17 +70,45 @@ def OutCb(_ch: channel, msg: string)
 		endif
 		var line = strpart(s_partial, 0, nl)
 		s_partial = strpart(s_partial, nl + 1)
-		LogLine(line)
-		notebox.Step(line)
+		OnLine(line)
 	endwhile
 enddef
 
 
-def TargetFromOutput(): string
+def FlushPartial()
 	if s_partial != ''
-		LogLine(s_partial)
+		var line = s_partial
 		s_partial = ''
+		OnLine(line)
 	endif
+enddef
+
+
+# GATE<TAB>script<TAB>exists<TAB>fresh<TAB>text satirlarini toplar.
+# true: satir bir tazelik kaydiydi (günlüğe yazilmaz).
+def TakeGateLine(line: string): bool
+	if strpart(line, 0, 5) != "GATE\t"
+		return false
+	endif
+	var f = split(line, "\t", true)
+	if len(f) >= 5
+		s_gates[f[1]] = {exists: f[2], fresh: f[3], text: f[4]}
+	endif
+	return true
+enddef
+
+
+def OnLine(line: string)
+	if TakeGateLine(line)
+		return
+	endif
+	LogLine(line)
+	notebox.Step(line)
+enddef
+
+
+def TargetFromOutput(): string
+	FlushPartial()
 	var target = ''
 	for line in s_lines
 		if line =~ '^HUB: '
@@ -102,6 +150,19 @@ def FailureSummary(): string
 enddef
 
 
+def GateExitCb(_j: job, status: number)
+	FlushPartial()
+	if status != 0
+		LogLine('UYARI: tazelik kontrolü tamamlanamadı (kod ' .. status
+			.. '); tüm adımlar çalıştırılacak')
+	endif
+	var skips = SkipFlags()
+	job_start(FetchArgs(s_name, s_year, skips),
+		{out_cb: OutCb, err_cb: OutCb, exit_cb: ExitCb,
+		cwd: s_box, mode: 'raw'})
+enddef
+
+
 def ExitCb(_j: job, status: number)
 	s_running = false
 	var target = TargetFromOutput()
@@ -135,57 +196,74 @@ def ExitCb(_j: job, status: number)
 enddef
 
 
-def ReportField(out: list<string>, prefix: string): string
-	for line in out
-		if line =~ '^' .. prefix .. ': '
-			return substitute(line, '^' .. prefix .. ': ', '', '')
-		endif
-	endfor
-	return ''
+def GateArgs(name: string, year: string): list<string>
+	var args = [expand(g:country_python), expand(g:country_script), name]
+	if year != ''
+		args->add('--trade-year')
+		args->add(year)
+	endif
+	args->add('--gate-report')
+	return args
 enddef
 
 
-def GateReport(box: string, name: string, script: string, label: string,
-		prefix: string, year: string = ''): number
-	# 1 = rapor uret, 0 = atla (taze veya kullanici hayir dedi)
-	if get(g:, prefix .. '_report_check', 1) == 0
-		return 1
-	endif
-	var cmd = 'cd ' .. shellescape(box)
-		.. ' && ' .. shellescape(expand(g:country_python))
-		.. ' ' .. shellescape(cdir .. '/' .. script)
-		.. ' ' .. shellescape(name)
+def FetchArgs(name: string, year: string, skips: list<string>): list<string>
+	var args = [expand(g:country_python), expand(g:country_script), name]
 	if year != ''
-		cmd ..= ' ' .. shellescape(year)
+		args->add('--trade-year')
+		args->add(year)
 	endif
-	cmd ..= ' --check'
-	notebox.Checking(script)
-	var out = systemlist(cmd)
-	var exists = ReportField(out, 'REPORT_EXISTS')
-	if exists == ''
-		return 1
+	args->extend(skips)
+	return args
+enddef
+
+
+def ShellJoin(args: list<string>): string
+	return join(mapnew(args, (_, a) => shellescape(a)), ' ')
+enddef
+
+
+# 1 = rapor uret, 0 = atla (taze veya kullanici hayir dedi)
+def GateDecide(script: string, prefix: string, default_age: number): bool
+	if get(g:, prefix .. '_report_check', 1) == 0
+		return true
 	endif
-	var fresh = str2nr(ReportField(out, 'REPORT_FRESH'))
-	var text = ReportField(out, 'REPORT_AGE_TEXT')
-	var max_age = get(g:, prefix .. '_report_max_age_days', 7)
-	if fresh == 1
+	var rec = get(s_gates, script, {})
+	if empty(rec) || get(rec, 'exists', '') == ''
+		return true
+	endif
+	var text = get(rec, 'text', '')
+	var max_age = get(g:, prefix .. '_report_max_age_days', default_age)
+	if str2nr(get(rec, 'fresh', '0')) == 1
 		echom notebox.Label(script) .. ' atlandı: ' .. text
 			.. ' (' .. max_age .. ' günden yeni)'
-		return 0
+		return false
 	endif
 	if get(g:, prefix .. '_report_ask', 1) != 0
 		if confirm(notebox.Label(script) .. "\n" .. text
 			.. "\nYeni rapor oluşturulsun mu?", "&Evet\n&Hayır", 2) != 1
 			echom notebox.Label(script) .. ' atlandı: ' .. text
-			return 0
+			return false
 		endif
 	endif
-	return 1
+	return true
+enddef
+
+
+def SkipFlags(): list<string>
+	var skips: list<string> = []
+	for spec in GateSpecs()
+		if !GateDecide(spec[0], spec[1], spec[3])
+			skips->add('--skip-' .. spec[2])
+		endif
+	endfor
+	return skips
 enddef
 
 
 def SetEnv(box: string)
 	$NOTES_DIR = box
+	notebox.ExportSkeleton(box)
 	$NOTES_BIB_DIR = box .. '/bibfiles'
 	$NOTES_AUTOHUB = get(g:, 'notes_autohub', 1) ? '1' : '0'
 	$NOTES_MAP_HEIGHT = string(g:country_map_height)
@@ -198,41 +276,28 @@ def SetEnv(box: string)
 	$NOTES_KOSGEB_REPORT_MAX_AGE_DAYS = string(get(g:, 'kosgeb_report_max_age_days', 30))
 	$NOTES_TUYSGM_REPORT_MAX_AGE_DAYS = string(get(g:, 'tuysgm_report_max_age_days', 30))
 	$NOTES_OTHERBN_REPORT_MAX_AGE_DAYS = string(get(g:, 'otherbn_report_max_age_days', 30))
+	# Kontrolu kapatilmis betikler icin --gate-report bosuna --check calistirmasin.
+	var off: list<string> = []
+	for spec in GateSpecs()
+		if get(g:, spec[1] .. '_report_check', 1) == 0
+			off->add(spec[0])
+		endif
+	endfor
+	$NOTES_GATE_DISABLED = join(off, ',')
 enddef
 
 
 def SyncRun(box: string, name: string, year: string)
-	var extra = ''
-	if GateReport(box, name, 'getLeaders.py', 'leaders', 'leaders') == 0
-		extra = extra .. ' --skip-leaders'
-	endif
-	if GateReport(box, name, 'getUlkeTrapor.py', 'stmd', 'country', year) == 0
-		extra = extra .. ' --skip-stmd'
-	endif
-	if GateReport(box, name, 'getIkiliRapor.py', 'tmd', 'country', year) == 0
-		extra = extra .. ' --skip-tmd'
-	endif
-	if GateReport(box, name, 'getTbupNotes.py', 'tbup', 'tbup') == 0
-		extra = extra .. ' --skip-tbup'
-	endif
-	if GateReport(box, name, 'getTubitakNotes.py', 'tubitak', 'tubitak') == 0
-		extra = extra .. ' --skip-tubitak'
-	endif
-	if GateReport(box, name, 'getKosgebNotes.py', 'kosgeb', 'kosgeb') == 0
-		extra = extra .. ' --skip-kosgeb'
-	endif
-	if GateReport(box, name, 'getTuysgmNotes.py', 'tuysgm', 'tuysgm') == 0
-		extra = extra .. ' --skip-tuysgm'
-	endif
-	if GateReport(box, name, 'getOtherBns.py', 'otherbn', 'otherbn') == 0
-		extra = extra .. ' --skip-otherbn'
-	endif
-	var year_arg = year == '' ? '' : ' --trade-year ' .. shellescape(year)
-	var cmd = 'cd ' .. shellescape(box)
-		.. ' && ' .. shellescape(expand(g:country_python))
-		.. ' ' .. shellescape(expand(g:country_script))
-		.. ' ' .. shellescape(name) .. year_arg
-		.. extra
+	s_gates = {}
+	notebox.Checking('getCountry.py')
+	var gate_cmd = 'cd ' .. shellescape(box) .. ' && '
+		.. ShellJoin(GateArgs(name, year))
+	for line in systemlist(gate_cmd)
+		TakeGateLine(line)
+	endfor
+	var skips = SkipFlags()
+	var cmd = 'cd ' .. shellescape(box) .. ' && '
+		.. ShellJoin(FetchArgs(name, year, skips))
 	notebox.Busy('getCountry.py', name)
 	var out = systemlist(cmd)
 	for line in out
@@ -297,8 +362,12 @@ def g:CountryFetch(country: string)
 
 	s_lines = []
 	s_partial = ''
+	s_gates = {}
 	s_orig_win = win_getid()
 	s_running = true
+	s_name = name
+	s_year = year
+	s_box = box
 
 	execute 'botright new'
 	setlocal buftype=nofile bufhidden=wipe noswapfile
@@ -306,39 +375,13 @@ def g:CountryFetch(country: string)
 	s_logbuf = bufnr('%')
 	setlocal modifiable
 
-	var cmd: list<string> = [expand(g:country_python), expand(g:country_script),
-		name]
-	if year != ''
-		cmd->add('--trade-year')
-		cmd->add(year)
-	endif
-	if GateReport(box, name, 'getLeaders.py', 'leaders', 'leaders') == 0
-		cmd->add('--skip-leaders')
-	endif
-	if GateReport(box, name, 'getUlkeTrapor.py', 'stmd', 'country', year) == 0
-		cmd->add('--skip-stmd')
-	endif
-	if GateReport(box, name, 'getIkiliRapor.py', 'tmd', 'country', year) == 0
-		cmd->add('--skip-tmd')
-	endif
-	if GateReport(box, name, 'getTbupNotes.py', 'tbup', 'tbup') == 0
-		cmd->add('--skip-tbup')
-	endif
-	if GateReport(box, name, 'getTubitakNotes.py', 'tubitak', 'tubitak') == 0
-		cmd->add('--skip-tubitak')
-	endif
-	if GateReport(box, name, 'getKosgebNotes.py', 'kosgeb', 'kosgeb') == 0
-		cmd->add('--skip-kosgeb')
-	endif
-	if GateReport(box, name, 'getTuysgmNotes.py', 'tuysgm', 'tuysgm') == 0
-		cmd->add('--skip-tuysgm')
-	endif
-	if GateReport(box, name, 'getOtherBns.py', 'otherbn', 'otherbn') == 0
-		cmd->add('--skip-otherbn')
-	endif
 	var subject = year == '' ? name : name .. ' (' .. year .. ')'
 	notebox.Busy('getCountry.py', subject)
-	job_start(cmd, {out_cb: OutCb, err_cb: OutCb, exit_cb: ExitCb, cwd: box, mode: 'raw'})
+	# Once yalnizca tazelik kontrolleri calisir; bitince (GateExitCb) uretim
+	# ayni günlük tamponunda devam eder. Boylece --check ag sorgulari vim'i
+	# dondurmaz.
+	job_start(GateArgs(name, year), {out_cb: OutCb, err_cb: OutCb,
+		exit_cb: GateExitCb, cwd: box, mode: 'raw'})
 enddef
 
 

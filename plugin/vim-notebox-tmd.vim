@@ -71,6 +71,7 @@ def g:TmdFetch(country: string)
 	endif
 
 	$NOTES_DIR = box
+	notebox.ExportSkeleton(box)
 	$NOTES_BIB_DIR = box .. '/bibfiles'
 	$NOTES_AUTOHUB = get(g:, 'notes_autohub', 1) ? '1' : '0'
 	$NOTES_REPORT_MAX_AGE_DAYS = string(get(g:, 'country_report_max_age_days', 7))
@@ -142,6 +143,7 @@ def g:TmdDelete(country: string)
 		box = expand('~/notes')
 	endif
 	$NOTES_DIR = box
+	notebox.ExportSkeleton(box)
 	$NOTES_BIB_DIR = box .. '/bibfiles'
 	$NOTES_AUTOHUB = get(g:, 'notes_autohub', 1) ? '1' : '0'
 	$TRADEAPP_DIR = expand(g:tradeapp_dir)
