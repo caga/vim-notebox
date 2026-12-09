@@ -412,7 +412,7 @@ def source_label(res):
 
 def _write_existing(path, idno, title, body, country_field, date, bib_abs,
                     author, keywords, modify):
-    rel = os.path.relpath(bib_abs, nb.notes_dir())
+    rel = nb.bib_header_path(bib_abs)
     header = nb.build_header(idno, title, country_field, date, modify,
                              n_type="obn indicatorReport",
                              keywords=keywords or None,
@@ -1153,7 +1153,7 @@ def main():
             bib2 = nb.bib_path(id2)
             os.makedirs(os.path.dirname(bib2), exist_ok=True)
             shutil.copyfile(bib1, bib2)
-            rel2 = os.path.relpath(bib2, box)
+            rel2 = nb.bib_header_path(bib2, box)
             # Hatali ilk uretimde modify bos kalir: sonraki calisma tam
             # yenileme yapar (emit_note de yeni notta boyle davranir).
             modify2 = today if not errors else ""

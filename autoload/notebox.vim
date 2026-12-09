@@ -171,6 +171,76 @@ export def NormalizeBox(box: string): string
 enddef
 
 
+# g:bibfiles_directory: goreli deger aktif not kutusunun altinda cozulur;
+# mutlak, ~ veya $ ile baslayan deger oldugu gibi kullanilir (pdfdir/docdir
+# ile ayni kural).
+export def IsAbsolutePath(value: string): bool
+	return value =~ '^/' || value =~ '^\a:[\\/]'
+		|| value =~ '^\~' || value =~ '^\$'
+enddef
+
+
+export def BibDir(box: string = ''): string
+	var value = trim(get(g:, 'bibfiles_directory', 'bibfiles'))
+	if value == ''
+		value = 'bibfiles'
+	endif
+	if IsAbsolutePath(value)
+		return simplify(expand(value))
+	endif
+	var base = box == '' ? expand(get(g:, 'notes_directory', '~/notes'))
+		: expand(box)
+	return simplify(base .. '/' .. value)
+enddef
+
+
+# Not basligina yazilacak bibliography degeri: goreli ayarda kutuya gore
+# goreli kalir (orn. "bibfiles/1790.bib"); mutlak/~/$ ayarda tam yol yazilir.
+export def BibYamlPath(bibfileName: string): string
+	var value = trim(get(g:, 'bibfiles_directory', 'bibfiles'))
+	if value == ''
+		value = 'bibfiles'
+	endif
+	if IsAbsolutePath(value)
+		return simplify(expand(value) .. '/' .. bibfileName)
+	endif
+	return simplify(value .. '/' .. bibfileName)
+enddef
+
+
+# YAML'daki bibliography degerini okunabilir bir yola cevirir.  Goreli deger
+# once notun dizinine, sonra calisma dizinine gore denenir; bulunamazsa not
+# dizini (yoksa kutu) esas alinir.  Mutlak/~/$ degerler oldugu gibi acilir.
+export def ResolveBibPath(value: string, note_dir: string = ''): string
+	var raw = trim(value)
+	if raw == ''
+		return ''
+	endif
+	if IsAbsolutePath(raw)
+		return simplify(expand(raw))
+	endif
+	if note_dir != ''
+		var candidate = simplify(expand(note_dir) .. '/' .. raw)
+		if filereadable(candidate)
+			return candidate
+		endif
+	endif
+	if filereadable(expand(raw))
+		return simplify(expand(raw))
+	endif
+	var box = expand(get(g:, 'notes_directory', ''))
+	if box != '' && (note_dir == '' || simplify(expand(note_dir)) != box)
+		var candidate = simplify(box .. '/' .. raw)
+		if filereadable(candidate)
+			return candidate
+		endif
+	endif
+	var base = note_dir != '' ? expand(note_dir)
+		: (box != '' ? box : expand('~/notes'))
+	return simplify(base .. '/' .. raw)
+enddef
+
+
 export def ResolveSkeleton(value: string): string
 	if value == ''
 		return ''
@@ -246,11 +316,89 @@ export def YamlValue(key: string): string
 		if !empty(m)
 			var v = trim(m[1])
 			v = substitute(v, '^"\(.*\)"$', '\1', '')
-			v = substitute(v, "^'\(.*\)'$", '\1', '')
+			v = substitute(v, '^''\(.*\)''$', '\1', '')
 			return v
 		endif
 	endfor
 	return ''
+enddef
+
+
+# YAML alanini liste olarak okur: tek deger, satir ici liste ([a, b]) veya
+# blok liste (- a) desteklenir.  Basliklar tek tirnak/cift tirnak temizlenir.
+export def YamlList(key: string): list<string>
+	var lines = getline(1, '$')
+	var r = FrontMatterRange(lines)
+	if empty(r) || r[1] <= r[0]
+		return []
+	endif
+	var pat = '^' .. key .. '\s*:\s*\(.*\)$'
+	var values: list<string> = []
+	var collecting = false
+	for i in range(r[0], r[1] - 1)
+		var line = lines[i]
+		var m = matchlist(line, pat)
+		if !empty(m)
+			var v = trim(m[1])
+			v = substitute(v, '^"\(.*\)"$', '\1', '')
+			v = substitute(v, '^''\(.*\)''$', '\1', '')
+			if v =~ '^\[.*\]$'
+				var inner = strpart(v, 1, len(v) - 2)
+				for item in split(inner, ',')
+					var t = trim(item)
+					t = substitute(t, '^"\(.*\)"$', '\1', '')
+					t = substitute(t, '^''\(.*\)''$', '\1', '')
+					if t != ''
+						values->add(t)
+					endif
+				endfor
+			elseif v != ''
+				values->add(v)
+			else
+				collecting = true
+			endif
+			continue
+		endif
+		if collecting
+			var bm = matchlist(line, '^\s*-\s*\(.*\)$')
+			if !empty(bm)
+				var t = trim(bm[1])
+				t = substitute(t, '^"\(.*\)"$', '\1', '')
+				t = substitute(t, '^''\(.*\)''$', '\1', '')
+				if t != ''
+					values->add(t)
+				endif
+			elseif line =~ '^\S'
+				collecting = false
+			endif
+		endif
+	endfor
+	return values
+enddef
+
+
+# Aktif notun bibliography dosyalari.  Baslik bos/[] ise g:bibfile'a duser.
+export def NoteBibFiles(note_dir: string = ''): list<string>
+	var base = note_dir == '' ? expand('%:p:h') : expand(note_dir)
+	var out: list<string> = []
+	var seen: dict<bool> = {}
+	for value in YamlList('bibliography')
+		var resolved = ResolveBibPath(value, base)
+		if resolved != '' && !has_key(seen, resolved)
+			seen[resolved] = true
+			out->add(resolved)
+		endif
+	endfor
+	if empty(out)
+		var fallback = trim(get(g:, 'bibfile', ''))
+		if fallback != ''
+			var resolved = ResolveBibPath(fallback, base)
+			if resolved != '' && !has_key(seen, resolved)
+				out->add(resolved)
+			endif
+		endif
+	endif
+	return out
 enddef
 
 

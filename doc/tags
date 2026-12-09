@@ -2,6 +2,8 @@
 :BuffersQfAll	vim-notebox.txt	/*:BuffersQfAll*
 :BuffersQfReset	vim-notebox.txt	/*:BuffersQfReset*
 :Choosebox	vim-notebox.txt	/*:Choosebox*
+:CitationOpen	vim-notebox.txt	/*:CitationOpen*
+:CitationPeek	vim-notebox.txt	/*:CitationPeek*
 :CountryFiles	vim-notebox.txt	/*:CountryFiles*
 :CountryFilesDelete	vim-notebox.txt	/*:CountryFilesDelete*
 :Countrydelete	vim-notebox.txt	/*:Countrydelete*
@@ -94,6 +96,14 @@ g:leaders_report_check	vim-notebox.txt	/*g:leaders_report_check*
 g:leaders_report_max_age_days	vim-notebox.txt	/*g:leaders_report_max_age_days*
 g:leaders_script	vim-notebox.txt	/*g:leaders_script*
 g:notebox_box_skeletons	vim-notebox.txt	/*g:notebox_box_skeletons*
+g:notebox_citation_map	vim-notebox.txt	/*g:notebox_citation_map*
+g:notebox_citation_open_command	vim-notebox.txt	/*g:notebox_citation_open_command*
+g:notebox_citation_openfilesetting	vim-notebox.txt	/*g:notebox_citation_openfilesetting*
+g:notebox_citation_peek_map	vim-notebox.txt	/*g:notebox_citation_peek_map*
+g:notebox_citation_popup	vim-notebox.txt	/*g:notebox_citation_popup*
+g:notebox_citation_popup_delay	vim-notebox.txt	/*g:notebox_citation_popup_delay*
+g:notebox_citation_popup_maxheight	vim-notebox.txt	/*g:notebox_citation_popup_maxheight*
+g:notebox_citation_popup_maxwidth	vim-notebox.txt	/*g:notebox_citation_popup_maxwidth*
 g:notebox_default_skeleton	vim-notebox.txt	/*g:notebox_default_skeleton*
 g:notebox_fetch_desc	vim-notebox.txt	/*g:notebox_fetch_desc*
 g:notebox_skeleton_dir	vim-notebox.txt	/*g:notebox_skeleton_dir*
@@ -148,6 +158,7 @@ g:wb_table_map	vim-notebox.txt	/*g:wb_table_map*
 g:wb_table_python	vim-notebox.txt	/*g:wb_table_python*
 g:wb_table_script	vim-notebox.txt	/*g:wb_table_script*
 vim-notebox	vim-notebox.txt	/*vim-notebox*
+vim-notebox-citations	vim-notebox.txt	/*vim-notebox-citations*
 vim-notebox-cli	vim-notebox.txt	/*vim-notebox-cli*
 vim-notebox-config	vim-notebox.txt	/*vim-notebox-config*
 vim-notebox-contents	vim-notebox.txt	/*vim-notebox-contents*

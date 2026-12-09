@@ -8,7 +8,7 @@ country:
 institude:
 n_type:
 keywords:
-bibliography: bibfiles/notes.bib
+bibliography: []
 citation-style: "{{plugin_dir}}/ieee-with-url.csl"
 toc-title: "İçindekiler"
 tableTitle: "Tablo"

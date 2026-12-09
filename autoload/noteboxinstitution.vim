@@ -193,7 +193,7 @@ enddef
 def SetEnv(spec: dict<any>, box: string)
 	$NOTES_DIR = box
 	notebox.ExportSkeleton(box)
-	$NOTES_BIB_DIR = box .. '/bibfiles'
+	$NOTES_BIB_DIR = notebox.BibDir(box)
 	$NOTES_AUTOHUB = get(g:, 'notes_autohub', 1) ? '1' : '0'
 	setenv('NOTES_' .. toupper(spec.key) .. '_REPORT_MAX_AGE_DAYS',
 		string(get(g:, spec.key .. '_report_max_age_days', 30)))

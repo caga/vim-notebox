@@ -20,7 +20,7 @@ def SetEnv(box: string)
 	# Tek kutu kaynagi: NOTES_DIR. DBWN_NOTES_DIR artik kullanilmiyor.
 	$NOTES_DIR = box
 	notebox.ExportSkeleton(box)
-	$NOTES_BIB_DIR = box .. '/bibfiles'
+	$NOTES_BIB_DIR = notebox.BibDir(box)
 	$NOTES_AUTOHUB = get(g:, 'notes_autohub', 1) ? '1' : '0'
 enddef
 

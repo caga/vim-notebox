@@ -135,6 +135,12 @@ def bib_dir():
     return nb.bib_dir() if PLUGIN else os.path.join(STANDALONE_OUT, "bibfiles")
 
 
+def bib_header_value(hub_id):
+    """bibliography: degeri; kutu disi bib dizininde tam yol olur."""
+    bibfile = os.path.join(BIB_DIR, f"{hub_id}.bib")
+    return nb.bib_header_path(bibfile) if PLUGIN else f"bibfiles/{hub_id}.bib"
+
+
 def gen_id():
     return nb.IdGenerator() if PLUGIN else _standalone_id()
 
@@ -929,7 +935,7 @@ def main(argv):
         hub_path = os.path.join(OUT_DIR, f"{hub_id}.md")
         hub_date = today
         hub_modify = ""
-    bibfile_rel = f"bibfiles/{hub_id}.bib"
+    bibfile_rel = bib_header_value(hub_id)
 
     plan = []
     for note in notes:

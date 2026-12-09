@@ -232,9 +232,8 @@ def ChooseBox(): string
 	var cbox = g:boxes[str2nr(box) - 1]
 	g:notes_directory = cbox
 	notebox.ExportSkeleton(expand(cbox))
-	# g:pdfdir/g:docdir goreli degerleri her kutuda yeniden cozulur; burada
-	# sifirlanmaz (mutlak ayarlar da korunur).
-	g:bibfiles_directory = "bibfiles"
+	# g:pdfdir/g:docdir/g:bibfiles_directory goreli degerleri her kutuda
+	# yeniden cozulur; burada sifirlanmaz (mutlak ayarlar da korunur).
 	execute $"cd {g:notes_directory}"
 	echo "\n" .. "Current Note Box and pwd: " .. g:notes_directory
 	return cbox
@@ -325,8 +324,12 @@ def EditCitationStyle()
 	notebox.SetYamlField('citation-style', style)
 enddef
 
-def EditBibFilePlace(bibfile: string ="bibfiles/notes.bib")
-	notebox.SetYamlField('bibliography', bibfile)
+def EditBibFilePlace(bibfile: string ="")
+	var target = bibfile
+	if target == ""
+		target = notebox.BibYamlPath('notes.bib')
+	endif
+	notebox.SetYamlField('bibliography', target)
 enddef
 
 # Bu EditBibFilePlace2 bibtexcite ile aynı bibfile kullanmak için yazıldı:
@@ -371,6 +374,7 @@ def NewNote(phrase: string = "")
 		EditCitationStyle()
 	endif
 	if fallback || notebox.YamlValue('bibliography') == ''
+		|| notebox.YamlValue('bibliography') ==# 'bibfiles/notes.bib'
 		EditBibFilePlace()
 	endif
 	if search('^#BackReferences:', 'nw') == 0
@@ -385,16 +389,19 @@ enddef
 def CreateBibFileForNote(file: string): string
 	var id = GetNoteId(file)
 	var bibfileName = id .. '.bib'
-	var bibfileFullPath = $"{g:bibfiles_directory}/{bibfileName}"
-	var existence = CheckFileExist($"{bibfileFullPath}")
+	var bibdir = notebox.BibDir()
+	var bibfileFullPath = bibdir .. '/' .. bibfileName
+	var bibYamlPath = notebox.BibYamlPath(bibfileName)
+	var existence = CheckFileExist(bibfileFullPath)
 	if  existence == 'yes'
 		echom "Specific Note-Bibfile already exists, quiting"
 	endif
 	if existence == 'no'
-		var bibdir = fnamemodify(bibfileFullPath, ':h')
 		if !isdirectory(bibdir)
-			echom $"Bibfile is not created. maybe there is no bibfiles directory under {g:notes_directory}"
-			return 'error'
+			if mkdir(bibdir, 'p') != 1
+				echom $"Bibfile is not created. could not create {bibdir}"
+				return 'error'
+			endif
 		endif
 		try
 			writefile([], bibfileFullPath)
@@ -404,7 +411,7 @@ def CreateBibFileForNote(file: string): string
 			return 'error'
 		endtry
 	endif
-	return bibfileFullPath
+	return bibYamlPath
 enddef
 
 def CreateAndWriteNoteBibFile(file: string)
@@ -434,7 +441,8 @@ def GetNoteBibFile(file: string): string
 enddef
 
 def OpenNoteBibFile(note: string)
-	var bibfile = GetNoteBibFile(note)
+	var note_dir = fnamemodify(ResolveNotePath(note), ':p:h')
+	var bibfile = notebox.ResolveBibPath(GetNoteBibFile(note), note_dir)
 	if !filereadable(bibfile)
 		echom $"Current bib file for note, {bibfile} is not readable"
 	endif
@@ -1096,7 +1104,7 @@ enddef
 def LoadBibFile(file: string)
 	var isNote = IsNote(expand("%"))
 	if isNote != 0
-		g:bibtexcite_bibfile = GetNoteBibFile(expand("%"))
+		g:bibtexcite_bibfile = notebox.ResolveBibPath(GetNoteBibFile(expand("%")), expand('%:p:h'))
 		echom $"Loaded bibfile is : {g:bibtexcite_bibfile}" 
 	endif
 	if isNote == 0
@@ -1135,71 +1143,71 @@ command -nargs=0 Modifydate :call ModifyDate()
 
 
 if !hasmapto('<Plug>Newnote;')
-	map <unique> <Leader>nn <Plug>Newnote;
+	noremap <unique> <Leader>nn <Plug>Newnote;
 endif
 
 if !hasmapto('<Plug>Yanknotelink;')
-	map <unique> <Leader>yn <Plug>Yanknotelink;
+	noremap <unique> <Leader>yn <Plug>Yanknotelink;
 endif
 
-if !hasmapto('<Plug>Opennotebox;')
- 	map <unique> <Leader>ob <Plug>Openbox;
+if !hasmapto('<Plug>Openbox;')
+	noremap <unique> <Leader>ob <Plug>Openbox;
 endif
 
 if !hasmapto('<Plug>Openlastnote;')
- 	map <unique> <Leader>ln <Plug>Openlastnote;
+	noremap <unique> <Leader>ln <Plug>Openlastnote;
 endif
 
 if !hasmapto('<Plug>Selectbox;')
- 	map <unique> <Leader>sb <Plug>Selectbox;
+	noremap <unique> <Leader>sb <Plug>Selectbox;
 endif
 
 if !hasmapto('<Plug>Searchword;')
- 	map <unique> <Leader>s <Plug>Searchword;
+	noremap <unique> <Leader>s <Plug>Searchword;
 endif
 
 if !hasmapto('<Plug>Notesearch;')
- 	map <unique> <Leader>ns <Plug>Notesearch;
+	noremap <unique> <Leader>ns <Plug>Notesearch;
 endif
 
 if !hasmapto('<Plug>NoteSearchPick;')
- 	map <unique> <Leader>np <Plug>NoteSearchPick;
+	noremap <unique> <Leader>np <Plug>NoteSearchPick;
 endif
 
 if !hasmapto('<Plug>NoteSearchPickInbox;')
- 	map <unique> <Leader>npb <Plug>NoteSearchPickInbox;
+	noremap <unique> <Leader>npb <Plug>NoteSearchPickInbox;
 endif
 
 if !hasmapto('<Plug>NoteSearchPickLast;')
- 	map <unique> <Leader>npl <Plug>NoteSearchPickLast;
+	noremap <unique> <Leader>npl <Plug>NoteSearchPickLast;
 endif
 
 if !hasmapto('<Plug>Whichbox;')
- 	map <unique> <Leader>wb <Plug>Whichbox;
+	noremap <unique> <Leader>wb <Plug>Whichbox;
 endif
 
 if !hasmapto('<Plug>WriteBacklinks;')
- 	map <unique> <Leader>bl <Plug>WriteBacklinks;
+	noremap <unique> <Leader>bl <Plug>WriteBacklinks;
 endif
 
 if !hasmapto('<Plug>NoteSearchInbox;')
- 	map <unique> <Leader>nsb <Plug>NoteSearchInbox;
+	noremap <unique> <Leader>nsb <Plug>NoteSearchInbox;
 endif
 
 if !hasmapto('<Plug>Modifydate;')
- 	map <unique> <Leader>md <Plug>Modifydate;
+	noremap <unique> <Leader>md <Plug>Modifydate;
 endif
 
-if !hasmapto('<Plug>CreateAndWriteNoteBibFile;')
- 	map <unique> <Leader>cbf <Plug>Createandwritenotebibfile;
+if !hasmapto('<Plug>Createandwritenotebibfile;')
+	noremap <unique> <Leader>cbf <Plug>Createandwritenotebibfile;
 endif
 
-if !hasmapto('<Plug>OpenNoteBibFile;')
- 	map <unique> <Leader>obf <Plug>Opennotebibfile;
+if !hasmapto('<Plug>Opennotebibfile;')
+	noremap <unique> <Leader>obf <Plug>Opennotebibfile;
 endif
 
-if !hasmapto('<Plug>OpenNoteBibFile;')
- 	map <unique> <Leader>lbf <Plug>Loadbibfile;
+if !hasmapto('<Plug>Loadbibfile;')
+	noremap <unique> <Leader>lbf <Plug>Loadbibfile;
 endif
 
 noremap <unique> <script> <Plug>Selectbox; <SID>Selectbox

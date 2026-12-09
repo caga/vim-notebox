@@ -430,6 +430,24 @@ def bib_path(idno, bibdir=None):
     return os.path.join(bibdir or bib_dir(), f"{idno}.bib")
 
 
+def bib_header_path(bibfile, note_dir=None):
+    """Basliga yazilacak ``bibliography:`` degeri.
+
+    Not kutusunun icindeki bibfile kutuya gore goreli yazilir (orn.
+    ``bibfiles/1790.bib``); kutunun disindaki bir dizin tam yol olarak
+    yazilir ki kutu tasinsa da gecerli kalsin.
+    """
+    note_dir = note_dir or notes_dir()
+    try:
+        common = os.path.commonpath([os.path.abspath(bibfile),
+                                     os.path.abspath(notes_dir())])
+    except ValueError:
+        common = None
+    if common == os.path.abspath(notes_dir()):
+        return os.path.relpath(bibfile, note_dir)
+    return os.path.abspath(bibfile)
+
+
 def bib_key(title, display, iso3):
     base = clean(title)
     prefix = clean(display) + " " if display else ""
@@ -560,20 +578,22 @@ def build_header_lines(*args, **kwargs):
 def write_note(path, idno, title, body, country_field, source_url,
                display, iso3, date=None, modify=None, n_type="note",
                author=None, bib_author=None, bib_howpublished=None):
-    """Notu yazar; ayni id ile bibfiles/{id}.bib uretir ve not sonuna
+    """Notu yazar; ayni id ile <bibdir>/{id}.bib uretir ve not sonuna
     @key atfini ekler."""
     key = bib_key(title, display, iso3)
     bibdir = bib_dir()
     os.makedirs(bibdir, exist_ok=True)
-    with open(bib_path(idno, bibdir), "w", encoding="utf-8") as f:
+    bibfile = bib_path(idno, bibdir)
+    with open(bibfile, "w", encoding="utf-8") as f:
         f.write(bib_entry(key, title, source_url,
                           bib_author or display or author,
                           bib_howpublished or "vim-notebox"))
-    rel_bib = os.path.relpath(bib_path(idno, bibdir),
-                              os.path.dirname(path) or notes_dir())
+    # Goreli bib dizini not kutusunun icinde kalir; kutunun disindaki bir
+    # dizin basliga tam yol olarak yazilir (kutu tasinsa da gecerli kalir).
+    bib_value = bib_header_path(bibfile, os.path.dirname(path) or notes_dir())
     body = body.rstrip() + f"\n\n@{key}\n"
     write_note_file(path, build_header(idno, title, country_field, date, modify,
-                                       n_type=n_type, bibfile=rel_bib,
+                                       n_type=n_type, bibfile=bib_value,
                                        author=author) + "\n" + body)
     return key
 

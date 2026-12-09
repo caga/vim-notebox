@@ -42,7 +42,7 @@ enddef
 def SetEnv(box: string)
 	$NOTES_DIR = box
 	notebox.ExportSkeleton(box)
-	$NOTES_BIB_DIR = box .. '/bibfiles'
+	$NOTES_BIB_DIR = notebox.BibDir(box)
 	$NOTES_AUTOHUB = get(g:, 'notes_autohub', 1) ? '1' : '0'
 	$NOTES_LEADERS_REPORT_MAX_AGE_DAYS =
 		string(get(g:, 'leaders_report_max_age_days', 30))

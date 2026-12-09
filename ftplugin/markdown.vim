@@ -45,6 +45,12 @@ def ResolveDir(value: string): string
 enddef
 
 
+def IsAbsolutePath(value: string): bool
+	return value =~# '^/' || value =~# '^\a:[\\/]'
+		|| value =~# '^\~' || value =~# '^\$'
+enddef
+
+
 def PdfDir(): string
 	var value = get(g:, 'pdfdir', 'pdfs')
 	if trim(value) == ''
@@ -58,6 +64,15 @@ def DocDir(): string
 	var value = get(g:, 'docdir', 'docs')
 	if trim(value) == ''
 		value = 'docs'
+	endif
+	return ResolveDir(value)
+enddef
+
+
+def BibDir(): string
+	var value = get(g:, 'bibfiles_directory', 'bibfiles')
+	if trim(value) == ''
+		value = 'bibfiles'
 	endif
 	return ResolveDir(value)
 enddef
@@ -302,7 +317,12 @@ def DeleteCurrentNote()
         bib_path = substitute(bib_path, "^'", '', '')
         bib_path = substitute(bib_path, "'$", '', '')
         
-        var bib_fullpath = file_dir .. '/' .. bib_path
+        var bib_fullpath = bib_path
+        if IsAbsolutePath(bib_fullpath)
+            bib_fullpath = expand(bib_fullpath)
+        else
+            bib_fullpath = file_dir .. '/' .. bib_path
+        endif
         var bib_abs_path = fnamemodify(bib_fullpath, ':p')
         
         # Check if BibTeX file exists and delete it
@@ -312,8 +332,8 @@ def DeleteCurrentNote()
         endif
     endif
     
-    # Also check for BibTeX file with same name in bibfiles/ directory
-    var bib_dir = file_dir .. '/bibfiles'
+    # Also check for BibTeX file with same name in the configured bib dir
+    var bib_dir = BibDir()
     var bib_same_name = bib_dir .. '/' .. file_base .. '.bib'
     var bib_same_name_abs = fnamemodify(bib_same_name, ':p')
     
@@ -352,6 +372,22 @@ if !hasmapto('<Plug>IndexLinks;')
 endif
 nnoremap <buffer> <Plug>NoteLinks; :<C-U>NoteLinks<CR>
 nnoremap <buffer> <Plug>IndexLinks; :<C-U>IndexLinks<CR>
+
+# Atiflar: bgx ile bibfile hedefini ac, istege bagli popup eslemesi.
+var citation_open_map = get(g:, 'notebox_citation_map', 'bgx')
+if citation_open_map != ''
+		&& !hasmapto('<Plug>CitationOpen;')
+		&& maparg(citation_open_map, 'n') == ''
+	execute 'nnoremap <buffer> <unique> '
+		.. citation_open_map .. ' <Plug>CitationOpen;'
+endif
+var citation_peek_map = get(g:, 'notebox_citation_peek_map', '')
+if citation_peek_map != ''
+		&& !hasmapto('<Plug>CitationPeek;')
+		&& maparg(citation_peek_map, 'n') == ''
+	execute 'nnoremap <buffer> <unique> '
+		.. citation_peek_map .. ' <Plug>CitationPeek;'
+endif
 
 if !hasmapto('<Plug>Viewpdf;')
 	map <buffer> <unique> <Leader>v <Plug>Viewpdf

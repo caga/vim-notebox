@@ -1,4 +1,5 @@
 vim9script
+import autoload 'notebox.vim'
 # vim-notebox: obn notundan kalici (permanent) not uretir.
 #
 # Gecerli not (n_type: obn ...) uzerinde calisir; yeni bir "perm" notu icin
@@ -118,14 +119,16 @@ enddef
 
 def CloneBib(old_lines: list<string>, notes_dir: string, newid: number)
 	var old_field = YamlGet(old_lines, 'bibliography')
-	var new_abs = notes_dir .. '/' .. g:bibfiles_directory .. '/' .. newid .. '.bib'
-	var bibdir = notes_dir .. '/' .. g:bibfiles_directory
+	var bibdir = notebox.BibDir(notes_dir)
+	var new_abs = bibdir .. '/' .. newid .. '.bib'
 	if !isdirectory(bibdir)
 		mkdir(bibdir, 'p')
 	endif
 	var old_abs = old_field
-	if old_abs != '' && old_abs !~ '^/'
+	if old_abs != '' && old_abs !~ '^/' && old_abs !~ '^\a:[\\/]'
 		old_abs = notes_dir .. '/' .. old_abs
+	elseif old_abs =~ '^\~' || old_abs =~ '^\$'
+		old_abs = expand(old_abs)
 	endif
 	if old_abs != '' && filereadable(old_abs)
 		writefile(readfile(old_abs), new_abs)
@@ -166,7 +169,7 @@ def g:MakePermNote(n_type: string = '')
 	YamlSet(lines, 'modify', '')
 	YamlSet(lines, 'author', g:notes_author)
 	YamlSet(lines, 'n_type', new_type)
-	YamlSet(lines, 'bibliography', g:bibfiles_directory .. '/' .. newid .. '.bib')
+	YamlSet(lines, 'bibliography', notebox.BibYamlPath(newid .. '.bib'))
 
 	var title = YamlGet(old_lines, 'title')
 	if title != ''

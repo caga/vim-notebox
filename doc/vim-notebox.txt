@@ -42,6 +42,7 @@ Main features:
   - One-line commands/mappings to fetch a whole country's information notes.
   - Freshness gate: recent reports are not re-downloaded; older ones prompt.
   - `--delete` (and vim delete commands) to remove generated note sets.
+  - Pandoc citation preview and file/URL opening (`bgx`).
   - Pandoc export to PDF/DOCX/beamer.
   - Per-country HTML export of the automatic information notes (OBN).
 
@@ -191,11 +192,57 @@ Core ~
 
                                                           *g:bibfiles_directory*
   g:bibfiles_directory   Default: "bibfiles"
-        Sub-directory that holds per-note `.bib` files.
+        Directory that holds per-note `.bib` files.  A relative value is
+        resolved under the active note box, so every box gets its own
+        `bibfiles` directory.  Set an absolute path (or a `~`/`$`-based
+        value) to keep one directory outside the box and share it across
+        boxes.  With a relative setting the header's `bibliography:` field
+        stays box-relative (for example `bibfiles/1790.bib`); with an
+        absolute setting the expanded absolute path is written instead.
 
                                                                      *g:bibfile*
   g:bibfile           Default: "<plugin>/plugin/notes.bib"
         Default bibliography file for non-generated notes.
+
+                                                     *g:notebox_citation_map*
+  g:notebox_citation_map   Default: 'bgx'
+        Normal-mode mapping (Markdown buffers only) that opens the
+        `file`/`url` target of the Pandoc citation under the cursor.  Set to
+        an empty string to disable it.  The mapping is skipped when the key
+        is already mapped or when the user has mapped `<Plug>CitationOpen;`.
+
+                                                *g:notebox_citation_peek_map*
+  g:notebox_citation_peek_map   Default: ''
+        Optional normal-mode mapping for |:CitationPeek|.
+
+                                                   *g:notebox_citation_popup*
+  g:notebox_citation_popup   Default: 1
+        When 1, the bibfile entry for the citation under the cursor is shown
+        in a popup after the cursor rests on it.  Normal mode only.
+
+                                             *g:notebox_citation_popup_delay*
+  g:notebox_citation_popup_delay   Default: 600
+        Milliseconds the cursor must rest on a citation before the popup
+        appears.  0 shows it immediately.  This does not change 'updatetime'.
+
+                                        *g:notebox_citation_popup_maxwidth*
+  g:notebox_citation_popup_maxwidth   Default: 100
+        Maximum popup width in columns (also limited by the window width).
+
+                                       *g:notebox_citation_popup_maxheight*
+  g:notebox_citation_popup_maxheight   Default: 20
+        Maximum popup height in lines.
+
+                                             *g:notebox_citation_open_command*
+  g:notebox_citation_open_command   Default: ''
+        External opener for URLs and non-text files.  Empty uses
+        |g:bibtexcite_openfilecommand|, then |g:notelinks_open_command|, then
+        "xdg-open".  May also be a List (program and arguments).
+
+                                        *g:notebox_citation_openfilesetting*
+  g:notebox_citation_openfilesetting   Default: 0
+        What |:CitationOpen| does when an entry has several targets:
+        0 = show a chooser popup, 1 = open the first, 2 = open all.
 
                                                              *g:citation_style*
   g:citation_style    Default: "<plugin>/plugin/ieee-with-url.csl"
@@ -734,6 +781,39 @@ Mappings (default <Leader>) ~
   <Leader>obf   Open the current note's bibfile
   <Leader>lbf   Load the current note's bibfile into bibtexcite
 
+Citations ~
+                                                            *vim-notebox-citations*
+Pandoc citations such as `@key`, `[@key1; @key2]`, `-@key` and `@key, p. 3`
+are understood in Markdown notes.  The note's `bibliography:` header is used
+(a single path, an inline list `[a.bib, b.bib]`, a block list, or `[]` which
+falls back to |g:bibfile|).  Relative paths resolve against the note
+directory first, then the active box root, then the current directory.
+
+  bgx                 Open the `file` or `url` target of the citation under
+                      the cursor.  Target priority is `file`, `url`, `doi`,
+                      then any URL found in another field.  A relative `file`
+                      path is resolved against the note directory, the
+                      bibfile directory, the box root, then the current
+                      directory.  Text files open in Vim; URLs and non-text
+                      files use |g:notebox_citation_open_command|.  If the
+                      entry has several targets, a chooser popup is shown
+                      (see |g:notebox_citation_openfilesetting|).
+
+                                                            *:CitationOpen*
+:CitationOpen [key]   Open the target for the citation under the cursor, or
+                      for the given key.
+
+                                                            *:CitationPeek*
+:CitationPeek [key]   Show the raw BibTeX entry in a popup.
+
+  When the cursor rests on a citation for
+  |g:notebox_citation_popup_delay| milliseconds, the entry is shown
+  automatically in a syntax-highlighted popup.  The popup closes when the
+  cursor leaves the citation, on entering Insert mode, or on a click.
+  |g:notebox_citation_popup| = 0 disables the automatic popup.  The default
+  `bgx` mapping is buffer-local to Markdown buffers and can be changed with
+  |g:notebox_citation_map|.
+
 Backlinks and orphans: the `#BackReferences:` section at the end of a note is
 preserved across rewrites (only the note body above it is regenerated).
 
@@ -1014,9 +1094,10 @@ Command-line messages ~
   From the current `obn` note, open a new **unsaved** buffer named `<newid>.md`
   with a rewritten YAML header: new `id`, `date`=today, empty `modify`,
   `author`=g:notes_author, `n_type`=perm (or the argument / |g:permnote_type|),
-  `bibliography`=`bibfiles/<newid>.bib`, the ` - <inst> BN` suffix stripped from
+  `bibliography`=`<bibdir>/<newid>.bib` (box-relative by default; see
+  |g:bibfiles_directory|), the ` - <inst> BN` suffix stripped from
   the title, and cleared BackReferences.  A copy of the note's bibfile is
-  written to `bibfiles/<newid>.bib`; the note itself is never saved.  Opens in a
+  written to `<bibdir>/<newid>.bib`; the note itself is never saved.  Opens in a
   split unless |g:permnote_split| is 0.
 
 :Cvgenerate                                                   *:Cvgenerate*
